@@ -1,0 +1,3838 @@
+{
+  "version": 1,
+  "generatedAt": "2026-12-14T05:11:54.777Z",
+  "files": {
+    "src/modules/navigator/navigator_main.cpp": {
+      "overview": "Navigator 모듈의 실제 구현 파일입니다. 자체 태스크로 실행되는 메인 루프에서 위치·상태·미션 토픽을 받아 vehicle_command를 처리하고, commander가 정한 `nav_state`에 맞는 NavigatorMode(Mission, Loiter, RTL, Takeoff, Land 등)를 선택해 실행합니다. 최종 산출물은 위치 제어기가 소비하는 `position_setpoint_triplet` 토픽이며, 투어 1단계에서 본 '비행 제어 스택'의 가장 상위 단계(자율 비행 계획)에 해당합니다.",
+      "sections": [
+        {
+          "title": "include와 전역 포인터",
+          "lineRange": [
+            47,
+            68
+          ],
+          "explanation": "dataman, geo, mathlib, events 등 Navigator가 쓰는 플랫폼 헤더를 포함합니다. `navigator::g_navigator`는 다른 코드에서 인스턴스를 참조하기 위한 전역 포인터로 namespace 안에 선언되어 있습니다.",
+          "tourOrder": 1
+        },
+        {
+          "title": "생성자와 모드 배열 구성",
+          "lineRange": [
+            70,
+            126
+          ],
+          "explanation": "생성자 초기화 리스트에서 Geofence, Mission, Loiter, Takeoff, Land, PrecLand, RTL 객체를 모두 `this`(Navigator)를 넘겨 생성합니다. 이어서 `_navigation_mode_array`에 각 모드의 포인터를 넣고 `initialize()`를 호출하는데, VTOL 이륙 모드는 `CONFIG_MODE_NAVIGATOR_VTOL_TAKEOFF` Kconfig 옵션에 따라 컴파일 여부가 결정됩니다. 다른 모듈 소유의 파라미터(VT_B_DEC_MSS, MPC_JERK_AUTO 등)는 `param_find`로 핸들만 얻어 두고, 메인 루프에서 poll할 세 토픽은 저수준 `orb_subscribe` API로 구독합니다.",
+          "tourOrder": 1
+        },
+        {
+          "title": "파라미터 갱신",
+          "lineRange": [
+            128,
+            150
+          ],
+          "explanation": "`updateParams()`로 DEFINE_PARAMETERS에 선언된 값을 다시 읽고, 외부 모듈 파라미터는 핸들이 유효할 때만 `param_get`으로 가져옵니다. 미션 명령 타임아웃과 ADS-B 충돌 감지 파라미터처럼 하위 객체에 전달해야 하는 값도 여기서 밀어 넣습니다."
+        },
+        {
+          "title": "메인 루프: 입력 수집",
+          "lineRange": [
+            152,
+            253
+          ],
+          "explanation": "`run()`은 시작 시 SD 카드의 geofence 파일을 로드하고, local position·vehicle_status·mission 세 토픽에 대해 `px4_poll`을 설정합니다(local position은 50ms로 rate-limit). poll이 타임아웃(0)되어도 `continue`하지 않고 루프를 계속 도는 것이 의도된 동작입니다. 새 mission 메시지가 오면 geofence/safe point ID 변경을 감지해 갱신하고, GPS·전역 위치·홈 위치·착륙 감지 등을 복사하며 GCS heartbeat를 받은 마지막 위치도 기록합니다.",
+          "tourOrder": 1
+        },
+        {
+          "title": "vehicle_command 처리",
+          "lineRange": [
+            254,
+            784
+          ],
+          "explanation": "큐에 쌓인 `vehicle_command`를 최대 ORB_QUEUE_LENGTH개까지 꺼내 처리합니다. generation 번호를 비교해 메시지 손실을 감지하고, DO_REPOSITION·NAV_TAKEOFF·DO_LAND_START·MISSION_START·DO_CHANGE_SPEED·ROI 등 명령별로 reposition/takeoff triplet을 채우거나 ACK를 보냅니다. `_wait_for_vehicle_status_timestamp`는 reposition 후 commander의 상태 전환이 반영될 때까지 다음 명령 처리를 미뤄 setpoint가 덮어써지지 않게 하는 장치입니다.",
+          "tourOrder": 1
+        },
+        {
+          "title": "모드 선택과 실행",
+          "lineRange": [
+            786,
+            944
+          ],
+          "explanation": "ADS-B 교통 확인과 geofence 위반 검사 후, `_vstatus.nav_state`를 switch로 매핑해 활성 NavigatorMode를 고릅니다. 수동/오프보드 등 Navigator가 관여하지 않는 상태와 disarm 상태에서는 `nullptr`이 됩니다. 모드가 바뀌면 triplet을 리셋하되 이륙→로이터 전환처럼 고도를 잃으면 안 되는 경우는 예외로 둡니다. 마지막으로 모든 모드에 `run(active)`를 호출해 활성/비활성 콜백을 돌리고, 변경 플래그가 선 경우에만 triplet·mission result·navigator status를 publish합니다.",
+          "tourOrder": 2
+        },
+        {
+          "title": "지오펜스 위반 검사",
+          "lineRange": [
+            946,
+            1105
+          ],
+          "explanation": "일정 주기(GEOFENCE_CHECK_INTERVAL_US)마다 현재 속도로부터 예상 제동 거리를 계산해 '테스트 포인트'를 만들고 geofence 위반 여부를 판정합니다. 멀티콥터는 GeofenceBreachAvoidance가 수평·수직 제동 거리를 계산하고, 고정익은 로이터 반경의 2배를 사용합니다. 결과는 `geofence_result`로 publish되어 commander가 failsafe 동작을 결정하는 데 쓰입니다."
+        },
+        {
+          "title": "ModuleBase 생명주기",
+          "lineRange": [
+            1107,
+            1148
+          ],
+          "explanation": "`task_spawn`은 `px4_task_spawn_cmd`로 SCHED_PRIORITY_NAVIGATION 우선순위의 독립 태스크를 만들고, `run_trampoline`→`instantiate`를 거쳐 `run()` 루프가 시작됩니다. work queue 기반인 FlightModeManager나 mc_pos_control과 달리 Navigator는 자체 스레드에서 poll 루프를 돈다는 점이 대비됩니다.",
+          "tourOrder": 1
+        },
+        {
+          "title": "triplet 발행과 수락 반경",
+          "lineRange": [
+            1150,
+            1252
+          ],
+          "explanation": "`publish_position_setpoint_triplet()`은 타임스탬프를 찍어 publish하고 업데이트 플래그를 내립니다. `reset_position_setpoint`는 lat/lon/yaw를 NAN, type을 IDLE, valid=false로 설정해 안전한 기본값을 만듭니다. 고도 수락 반경은 기체 종류별로 다르게 계산되며(고정익은 착륙 직전 더 좁은 NAV_FW_ALTL_RAD 사용, 로버는 무한대), 고정익·로버의 수평 수락 반경은 위치 제어기가 보고한 값과 파라미터 중 큰 값을 씁니다.",
+          "tourOrder": 2
+        },
+        {
+          "title": "상태 발행과 모듈 설명",
+          "lineRange": [
+            1375,
+            1735
+          ],
+          "explanation": "mission result, navigator status, vehicle command/ACK, 거리 센서 모드 요청, 짐벌·카메라 제어 등의 발행 헬퍼가 모여 있습니다. `publish_navigator_status`는 상태가 바뀌었거나 500ms가 지났을 때만 publish해 대역폭을 아낍니다. 파일 끝의 `print_usage` 설명문은 'NavigatorMode 상속 구조 + `_navigation_mode` 포인터 + triplet 출력'이라는 모듈의 설계를 요약하며, `navigator_main`이 쉘 진입점입니다.",
+          "tourOrder": 1
+        }
+      ]
+    },
+    "src/modules/flight_mode_manager/FlightModeManager.cpp": {
+      "overview": "Navigator의 triplet이나 조종기 입력을 실제 궤적 setpoint로 바꾸는 FlightModeManager의 구현입니다. `vehicle_status.nav_state`에 따라 적절한 FlightTask(Auto, ManualPosition, Orbit, Descend 등)로 전환하고, 활성 태스크의 출력을 `trajectory_setpoint`와 `vehicle_constraints`로 publish합니다. 투어 1단계의 파이프라인에서 Navigator와 mc_pos_control 사이를 잇는 단계이며, 6단계에서 FlightTask 구조와 함께 자세히 다룹니다.",
+      "sections": [
+        {
+          "title": "include와 생성/소멸",
+          "lineRange": [
+            34,
+            67
+          ],
+          "explanation": "`nav_and_controllers` work queue에 붙는 WorkItem으로 생성됩니다. 생성자에서 모든 FlightTask를 한 번씩 `_initTask`하는데, 주석대로 각 태스크의 파라미터를 미리 읽기 위한 것이며 마지막에 None으로 비활성화합니다. 소멸자는 태스크를 placement 방식으로 생성하기 때문에 `delete` 대신 명시적 소멸자 `~FlightTask()`를 호출합니다.",
+          "tourOrder": 6
+        },
+        {
+          "title": "초기화와 콜백 등록",
+          "lineRange": [
+            69,
+            80
+          ],
+          "explanation": "`vehicle_local_position` 구독에 콜백을 등록해 새 위치 추정치가 올 때마다 Run()이 스케줄되도록 합니다. `set_interval_us(20_ms)`로 50Hz로 제한해 추정기보다 낮은 주기로 동작합니다.",
+          "tourOrder": 6
+        },
+        {
+          "title": "Run 루프",
+          "lineRange": [
+            82,
+            128
+          ],
+          "explanation": "파라미터 업데이트를 확인한 뒤 local position이 갱신되었을 때만 setpoint를 생성합니다. dt는 0.2ms~100ms로 clamp해 비정상적인 시간 간격으로부터 보호합니다. 순서는 상태 토픽 갱신 → `start_flight_task()`로 태스크 선택 → 명령 처리 → 활성 태스크가 있으면 `generateTrajectorySetpoint()`입니다.",
+          "tourOrder": 1
+        },
+        {
+          "title": "파라미터 전파",
+          "lineRange": [
+            130,
+            137
+          ],
+          "explanation": "ModuleParams 갱신 후 활성 태스크에도 `handleParameterUpdate()`를 호출해 태스크 내부 파라미터를 동기화합니다."
+        },
+        {
+          "title": "nav_state 기반 태스크 선택",
+          "lineRange": [
+            139,
+            291
+          ],
+          "explanation": "고정익 모드의 VTOL이나 외부 모드(EXTERNAL1~8)에서는 태스크를 None으로 두고, 전환 중이면 Transition 태스크를 씁니다. 그 외에는 Follow-me, Orbit, Auto(Navigator 인터페이스), Position Slow, Position, Altitude, Altitude Cruise, Descend 순으로 nav_state를 검사합니다. `task_failure` 플래그로 상위 태스크가 실패하면 Position→Altitude→Descend로 단계적으로 강등되고, 모두 실패하면 Failsafe 태스크로 들어가는 graceful degradation 구조가 핵심입니다.",
+          "tourOrder": 6
+        },
+        {
+          "title": "명령 처리",
+          "lineRange": [
+            293,
+            334
+          ],
+          "explanation": "DO_ORBIT 명령은 모드 전환과 명령 수신의 순서가 보장되지 않기 때문에 `_current_command`에 저장해 두었다가 `tryApplyCommandIfAny()`에서 200ms 안에 태스크에 적용합니다. 적용 실패 시 Failsafe 태스크로 전환합니다. DO_CHANGE_SPEED(지면 속도)는 태스크 전환과 무관하게 현재 태스크의 순항 속도를 덮어씁니다.",
+          "tourOrder": 6
+        },
+        {
+          "title": "궤적 setpoint 생성",
+          "lineRange": [
+            336,
+            380
+          ],
+          "explanation": "기본값을 NAN으로 채운 빈 setpoint로 시작하고, 태스크의 `updateInitialize()`와 `update()`가 모두 성공할 때만 실제 값을 채웁니다. 실패 시 NAN setpoint가 나가며 위치 제어기가 이를 감지해 비상 failsafe를 수행하는 계약입니다. 이륙 상태가 RAMPUP 이전이면 `reActivate()`로 setpoint를 현재 상태로 리셋하며, 랜딩 기어 setpoint는 값이 바뀔 때만 publish합니다.",
+          "tourOrder": 1
+        },
+        {
+          "title": "태스크 전환",
+          "lineRange": [
+            382,
+            442
+          ],
+          "explanation": "이전 태스크의 마지막 setpoint를 다음 태스크의 `activate()`에 넘겨 전환 시 연속성을 유지합니다. 활성화에 실패하면 태스크를 소멸시키고 None으로 되돌리며 `ActivationFailed`를 반환합니다. int 오버로드는 enum 범위를 검사한 뒤 캐스팅하는 안전 래퍼입니다.",
+          "tourOrder": 6
+        },
+        {
+          "title": "모듈 생명주기와 진입점",
+          "lineRange": [
+            444,
+            509
+          ],
+          "explanation": "`task_spawn`은 별도 스레드를 만들지 않고 `task_id_is_work_queue`로 표시한 뒤 `init()`으로 콜백을 등록합니다. `print_status`는 현재 활성 태스크 인덱스와 루프 perf 카운터를 출력합니다."
+        }
+      ]
+    },
+    "src/modules/mc_pos_control/MulticopterPositionControl.cpp": {
+      "overview": "멀티콥터 위치 제어 모듈의 work item 구현입니다. `trajectory_setpoint`와 추정된 위치·속도를 받아 PositionControl 클래스(위치 P + 속도 PID 캐스케이드)를 실행하고, 결과를 `vehicle_attitude_setpoint`(VTOL이면 `mc_virtual_attitude_setpoint`)로 publish합니다. 이륙 램프, EKF 리셋 보정, setpoint 이상 시 failsafe 같은 운용상의 안전 로직도 이 파일에 모여 있으며, 투어 1단계와 9단계에서 다룹니다.",
+      "sections": [
+        {
+          "title": "생성자와 초기화",
+          "lineRange": [
+            34,
+            73
+          ],
+          "explanation": "생성자 인자 `vtol`에 따라 출력 토픽을 일반 자세 setpoint 또는 VTOL용 가상 자세 setpoint로 선택하는 점이 특징입니다. 샘플 주기 평균값을 100Hz로 초기화하고, `init()`에서 local position 콜백을 등록한 후 `ScheduleNow()`로 즉시 한 번 실행합니다.",
+          "tourOrder": 9
+        },
+        {
+          "title": "파라미터 갱신과 검증",
+          "lineRange": [
+            75,
+            310
+          ],
+          "explanation": "속도 notch 필터와 저역통과 필터를 실제 샘플 주파수 기반으로 재설정하고, 위치·속도 게인을 PositionControl에 전달합니다. GotoControl에도 가속·저크·속도 한계를 넘깁니다. 순항 속도, 수동 속도, 상승/하강 속도, hover thrust 등이 절대 최대값을 넘으면 값을 보정하고 `events::send`로 경고하는 방어적 검증이 길게 이어집니다. 끝에서 이륙 속도와 착륙 속도를 최대 수직 속도로 제한하고 Takeoff 객체의 스풀업/램프 시간을 설정합니다.",
+          "tourOrder": 9
+        },
+        {
+          "title": "추정 상태 필터링",
+          "lineRange": [
+            312,
+            378
+          ],
+          "explanation": "`vehicle_local_position`을 PositionControlStates로 변환합니다. 유효하지 않은 축은 NAN으로 두어 제어기가 해당 축을 제어하지 않도록 하고, 속도는 notch→저역통과 필터를 거치며 가속도는 필터링된 속도의 미분으로 구합니다. 속도가 무효해지면 필터를 리셋해 재획득 시 가속도 스파이크를 방지합니다.",
+          "tourOrder": 9
+        },
+        {
+          "title": "Run: 입력과 setpoint 수신",
+          "lineRange": [
+            380,
+            443
+          ],
+          "explanation": "100ms 백업 스케줄을 걸어 콜백이 끊겨도 루프가 돌게 합니다. dt는 2~40ms로 clamp합니다. 위치 제어가 켜지는 순간의 시각을 기록하고, 꺼질 때는 setpoint를 비웁니다. 다른 곳에서 trajectory_setpoint를 publish하지 않을 때만 GotoControl이 goto setpoint로 궤적을 생성하며, 받은 setpoint는 EKF 리셋 보정을 거칩니다.",
+          "tourOrder": 1
+        },
+        {
+          "title": "Run: 이륙 처리와 한계 설정",
+          "lineRange": [
+            445,
+            571
+          ],
+          "explanation": "위치 제어 활성화 이후 새 setpoint가 없으면 failsafe setpoint를 씁니다. setpoint가 위쪽(위치/속도/가속도 기준)을 요구하면 `want_takeoff`로 판단해 Takeoff 상태머신을 갱신하고, 이륙 전에는 강한 하향 가속도 setpoint와 적분기 리셋으로 추력을 막습니다. 이륙 램프 중에는 틸트 한계를 slew rate로 제한하고 추력·속도 한계를 설정합니다. 고도 미제어 시 수직 속도에 고도 미분을 가중 블렌딩하는 부분은 바이어스를 줄이기 위한 세부 처리입니다.",
+          "tourOrder": 9
+        },
+        {
+          "title": "Run: 제어 실행과 출력",
+          "lineRange": [
+            572,
+            637
+          ],
+          "explanation": "`_control.update(dt)`가 실패하면 200ms 이내의 마지막 유효 setpoint로 재시도하고, 그래도 실패하면 failsafe setpoint와 기본 속도 한계로 제어합니다. 결과로 `vehicle_local_position_setpoint`(착륙 감지 등에서 기체 의도를 판단하는 데 사용)와 자세 setpoint를 publish합니다. 위치 제어가 꺼진 경우에도 이륙 상태가 진행되도록 업데이트하고, takeoff_status는 값이 바뀔 때만 발행합니다.",
+          "tourOrder": 1
+        },
+        {
+          "title": "failsafe setpoint 생성",
+          "lineRange": [
+            639,
+            688
+          ],
+          "explanation": "사용 가능한 추정값에 따라 단계적 failsafe를 만듭니다. 수평 속도가 유효하면 정지·대기, 아니면 착륙 속도로 'blind land', 수직 속도도 없으면 hover 추력보다 약간 낮은 가속도로 'blind descent'를 수행합니다. 경고는 2초 간격으로 rate limit됩니다.",
+          "tourOrder": 9
+        },
+        {
+          "title": "EKF 리셋 보정",
+          "lineRange": [
+            690,
+            733
+          ],
+          "explanation": "추정기가 위치·속도·헤딩을 리셋하면 reset counter가 증가하고 delta 값이 함께 전달됩니다. 이전에 받은 setpoint에 같은 delta를 더해 리셋 전후에 setpoint가 급변하지 않게 하고, 속도 필터 상태도 함께 이동시킵니다."
+        },
+        {
+          "title": "모듈 생명주기와 진입점",
+          "lineRange": [
+            735,
+            799
+          ],
+          "explanation": "`start vtol` 인자로 VTOL 모드를 선택하고 work queue 모듈로 등록합니다. `print_usage` 설명문은 위치 P 루프와 속도 PID 루프, 그리고 추력 벡터를 방향과 크기로 분리하는 구조를 요약합니다."
+        }
+      ]
+    },
+    "src/modules/control_allocator/ControlAllocator.cpp": {
+      "overview": "토크·추력 setpoint를 실제 모터/서보 명령으로 바꾸는 Control Allocator 모듈의 구현입니다. 기체 형상(CA_AIRFRAME)에 맞는 ActuatorEffectiveness 객체와 할당 알고리즘(pseudo-inverse, sequential desaturation)을 동적으로 생성하고, rate controller 주기에 맞춰 `actuator_motors`/`actuator_servos`를 publish합니다. 모터 고장 시 해당 모터를 할당에서 제거하는 기능도 포함하며, 투어 1단계와 11단계에서 다룹니다.",
+      "sections": [
+        {
+          "title": "생성자·소멸자·초기화",
+          "lineRange": [
+            42,
+            105
+          ],
+          "explanation": "`rate_ctrl` work queue에서 실행되어 자세율 제어기와 같은 고주기로 동작합니다. 모터/서보별 slew rate 파라미터는 이름을 `snprintf`로 만들어(`CA_R%u_SLEW`) 핸들을 찾습니다. `init()`은 `vehicle_torque_setpoint` 콜백을 등록하고, lockstep 시뮬레이션이 아닐 때만 50ms 백업 스케줄을 겁니다.",
+          "tourOrder": 11
+        },
+        {
+          "title": "파라미터 적용",
+          "lineRange": [
+            107,
+            136
+          ],
+          "explanation": "slew rate가 하나라도 설정되었는지 `_has_slew_rate`로 기록합니다. effectiveness source를 먼저 갱신한 뒤 할당 방법을 갱신해야 새 객체가 올바르게 설정된다는 순서 의존성이 주석에 명시되어 있습니다. 마지막으로 CONFIGURATION_UPDATE 사유로 effectiveness 행렬을 다시 계산합니다.",
+          "tourOrder": 11
+        },
+        {
+          "title": "할당 알고리즘 선택",
+          "lineRange": [
+            138,
+            204
+          ],
+          "explanation": "CA_METHOD 값이 바뀌거나 강제 갱신 시 기존 할당 객체를 삭제하고 새로 만듭니다. 이때 현재 액추에이터 setpoint를 저장했다가 복원해 전환 순간의 출력 점프를 막습니다. AUTO이면 effectiveness 객체가 행렬별로 원하는 방법을 제시하며, 행렬이 여러 개(예: VTOL)인 경우 각각 별도 할당기를 가집니다.",
+          "tourOrder": 11
+        },
+        {
+          "title": "기체 형상별 effectiveness 생성",
+          "lineRange": [
+            206,
+            293
+          ],
+          "explanation": "CA_AIRFRAME 값에 따라 Multirotor, Standard/Tiltrotor/Tailsitter VTOL, FixedWing, MCTilt, Helicopter, Spacecraft 등 ActuatorEffectiveness 구현체를 팩토리처럼 생성합니다. 생성에 실패하면 파라미터를 이전 값으로 되돌리고, 성공하면 기존 객체를 교체합니다. 로버 계열은 이 모듈을 쓰지 않으므로 도달 불가 분기로 표시됩니다.",
+          "tourOrder": 11
+        },
+        {
+          "title": "Run: 상태 갱신과 입력 수신",
+          "lineRange": [
+            295,
+            393
+          ],
+          "explanation": "모터 고장을 처리 중일 때는 파라미터 갱신으로 형상이 바뀌지 않도록 막습니다. vehicle_status로부터 비행 단계(hover, forward, 전환 방향)를 결정해 effectiveness 객체에 전달하고, dt는 0.2~20ms로 clamp합니다. 할당은 토크 setpoint가 갱신될 때만 트리거되며, 추력은 최신 값을 함께 사용합니다.",
+          "tourOrder": 1
+        },
+        {
+          "title": "Run: 할당 실행과 발행",
+          "lineRange": [
+            394,
+            465
+          ],
+          "explanation": "6축 제어 벡터(토크 3 + 추력 3)를 구성하고, 두 번째 행렬이 있으면 별도 토픽에서 채웁니다. preflight 액추에이터 테스트의 override를 적용한 뒤 각 할당기에 대해 allocate → 보조 제어(플랩·스포일러) → setpoint 갱신 → 정지 모터 처리 → slew rate 제한 → clip 순으로 처리합니다. 상태 메시지는 비용이 크므로 5ms 간격으로만 발행합니다.",
+          "tourOrder": 1
+        },
+        {
+          "title": "effectiveness 행렬 갱신",
+          "lineRange": [
+            467,
+            598
+          ],
+          "explanation": "외부 요인이 없는 갱신은 100ms로 rate limit합니다. effectiveness 객체에서 행렬·트림·액추에이터 범위를 받아오고, 고장 처리된 모터의 열을 0으로 만들며, 제어 권한이 약한 행을 0으로 만들어 주요 축 제어가 저하되지 않게 합니다. 최종 행렬은 `setEffectivenessMatrix`로 각 할당기에 전달됩니다.",
+          "tourOrder": 12
+        },
+        {
+          "title": "정지 모터 처리",
+          "lineRange": [
+            601,
+            625
+          ],
+          "explanation": "effectiveness가 정지시킨 모터, 고장 처리된 모터, failure detector의 stop mask를 합쳐 해당 출력을 NaN으로 설정합니다(`applyNanToActuators`). 고장이 아닌 정지 모터에는 결빙 제거(ice shedding) 출력을 주기적으로 적용할 수 있습니다."
+        },
+        {
+          "title": "상태·액추에이터 발행",
+          "lineRange": [
+            627,
+            761
+          ],
+          "explanation": "`control_allocator_status`에는 할당하지 못한 토크/추력(`unallocated_*`)과 setpoint 달성 여부가 담기며, Run()의 주석대로 anti-windup 같은 느린 동역학에 쓰입니다. `publish_actuator_controls`는 `_publish_controls`가 꺼져 있으면 아무것도 보내지 않으며, 액추에이터 인덱스별로 어느 행렬에서 값을 가져올지 선택 인덱스 표를 따라 모터·서보 배열을 채우고 남는 채널은 NAN으로 둡니다.",
+          "tourOrder": 11
+        },
+        {
+          "title": "모터 고장 감지 대응",
+          "lineRange": [
+            763,
+            816
+          ],
+          "explanation": "CA_FAILURE_MODE가 활성일 때 failure_detector_status를 확인합니다. REMOVE_FIRST_FAILING_MOTOR 모드에서는 첫 번째 단일 모터 고장만 처리해 해당 모터를 할당에서 제거하고 행렬을 MOTOR_ACTIVATION_UPDATE로 재계산합니다. 고장 신호가 사라지면 모든 모터를 복원합니다."
+        }
+      ]
+    },
+    "src/modules/land_detector/land_detector_main.cpp": {
+      "overview": "land_detector 모듈의 쉘 진입점과 기체 종류별 인스턴스 생성을 담당하는 파일입니다. 실제 감지 알고리즘은 LandDetector 기반 클래스와 파생 클래스(Multicopter, Fixedwing, VTOL 등)에 있으며, 여기서는 시작 인자에 따라 어떤 구현을 쓸지 고릅니다. 결과인 `vehicle_land_detected` 토픽은 Navigator, FlightModeManager, mc_pos_control이 모두 참조하는 피드백 신호로, 투어 1단계와 13단계에서 다룹니다.",
+      "sections": [
+        {
+          "title": "헤더와 파생 클래스 include",
+          "lineRange": [
+            34,
+            53
+          ],
+          "explanation": "파일 설명 주석 뒤에 다섯 가지 기체별 감지기 헤더를 포함합니다. 기체 종류마다 착륙 판정 기준이 달라 클래스를 분리한 설계를 보여줍니다.",
+          "tourOrder": 1
+        },
+        {
+          "title": "기체 종류별 인스턴스 생성",
+          "lineRange": [
+            55,
+            104
+          ],
+          "explanation": "`task_spawn`은 첫 인자(fixedwing, multicopter, vtol, rover, airship)를 문자열 비교해 해당 파생 클래스를 `new`로 생성하는 단순 팩토리입니다. 선택된 모드 이름은 정적 버퍼 `_currentMode`에 안전하게(널 종료 보장) 복사해 상태 출력에 쓰고, work queue 모듈로 등록한 뒤 `start()`를 호출합니다.",
+          "tourOrder": 13
+        },
+        {
+          "title": "상태 출력과 사용법",
+          "lineRange": [
+            106,
+            148
+          ],
+          "explanation": "`print_usage`의 설명문은 상태 계층을 요약합니다. ground_contact → maybe_landed → landed 순으로 더 엄격한 조건과 지속 시간을 요구하며, 각 단계에서 위치 제어기가 수평 추력을 끄거나 추력을 0으로 만드는 식으로 피드백이 일어난다고 설명합니다. 히스테리시스와 고정 우선순위로 최종 상태가 결정됩니다.",
+          "tourOrder": 13
+        },
+        {
+          "title": "C 진입점",
+          "lineRange": [
+            150,
+            155
+          ],
+          "explanation": "`land_detector_main`은 ModuleBase::main에 디스크립터를 넘겨 start/stop/status 명령을 공통 처리합니다."
+        }
+      ]
+    },
+    "src/modules/navigator/navigator.h": {
+      "overview": "Navigator 클래스 선언 헤더입니다. 모든 자율 비행 모드 객체(Mission, Loiter, RTL 등)를 멤버로 직접 보유하고, 이 모드들이 공유 상태(위치, 홈, triplet, 파라미터)에 접근할 수 있도록 다수의 getter/setter를 제공합니다. 투어 2단계에서 보는 'Navigator 골격'의 중심이며, 각 NavigatorMode는 `_navigator` 포인터로 이 인터페이스를 호출합니다.",
+      "sections": [
+        {
+          "title": "include와 모드 배열 크기",
+          "lineRange": [
+            42,
+            101
+          ],
+          "explanation": "각 모드 헤더(geofence, land, precland, loiter, mission, rtl, takeoff)와 uORB 토픽 헤더를 포함합니다. VTOL 이륙과 ADS-B는 Kconfig 매크로로 조건부 포함됩니다. `NAVIGATOR_MODE_ARRAY_SIZE`는 on_active/on_inactive 호출 대상 모드 배열의 크기입니다.",
+          "tourOrder": 2
+        },
+        {
+          "title": "공개 생명주기 API",
+          "lineRange": [
+            103,
+            157
+          ],
+          "explanation": "ModuleBase와 ModuleParams를 다중 상속하며 복사를 금지합니다. `task_spawn`, `run_trampoline`, `instantiate`, `run`은 독립 태스크형 ModuleBase 패턴의 표준 구성입니다. vehicle command 발행과 ADS-B 관련 함수도 공개되어 있어 모드 객체에서 호출할 수 있습니다.",
+          "tourOrder": 2
+        },
+        {
+          "title": "모드가 쓰는 getter/setter",
+          "lineRange": [
+            159,
+            313
+          ],
+          "explanation": "`set_position_setpoint_triplet_updated()`처럼 플래그만 세우는 setter가 있어, 모드가 triplet을 직접 수정한 뒤 Navigator 메인 루프가 한 번에 publish하는 구조를 만듭니다. 홈·전역 위치·착륙 감지·vehicle status 등을 포인터로 반환하고, 수락 반경·순항 속도/스로틀, 짐벌·카메라 제어, HAGL failsafe 트리거 등 모드 공용 서비스를 제공합니다.",
+          "tourOrder": 2
+        },
+        {
+          "title": "구독·발행과 내부 상태",
+          "lineRange": [
+            315,
+            411
+          ],
+          "explanation": "메인 루프 poll 대상 세 토픽은 정수 fd, 나머지는 `uORB::Subscription` 계열로 구독합니다. triplet은 일반·reposition·takeoff 세 종류를 따로 두어 명령으로 받은 목표를 보관합니다. 모든 모드 객체가 값 멤버로 선언되어 동적 할당 없이 생성되며, `_navigation_mode`가 현재 활성 모드를 가리킵니다. jerk/가속 파라미터는 0 나누기를 막기 위해 기본값으로 초기화되어 있습니다.",
+          "tourOrder": 2
+        },
+        {
+          "title": "비공개 헬퍼와 파라미터",
+          "lineRange": [
+            414,
+            461
+          ],
+          "explanation": "짐벌 중립 타이머, 각종 publish 헬퍼, geofence 위치 허용 검사를 선언합니다. `DEFINE_PARAMETERS` 매크로로 NAV_* 파라미터와 미션 관련 MIS_* 파라미터를 타입 안전하게 바인딩합니다."
+        }
+      ]
+    },
+    "src/modules/navigator/navigation.h": {
+      "overview": "Navigator 전반에서 쓰는 미션 데이터 정의 헤더입니다. MAVLink MAV_CMD/MAV_FRAME과 호환되는 열거형, dataman에 저장되는 `mission_item_s` 구조체, geofence 정점과 RTL용 `PositionYawSetpoint` 등을 정의합니다. 투어 2단계의 골격과 3단계의 '미션 아이템 → setpoint' 변환이 모두 이 타입들을 기반으로 합니다.",
+      "sections": [
+        {
+          "title": "NAV_CMD와 ORIGIN 열거형",
+          "lineRange": [
+            44,
+            107
+          ],
+          "explanation": "`NAV_CMD` 값은 MAVLink MAV_CMD 번호와 동일하게 맞춰져 있어, 미션 아이템의 명령을 그대로 vehicle_command로 전달할 수 있습니다(mission_block.cpp의 `issue_command` 참고). `NAV_CMD_INVALID`를 UINT16_MAX로 두어 큰 값이 캐스팅되면 명확한 오류 값이 되도록 했습니다. ORIGIN은 아이템이 MAVLink에서 왔는지 온보드에서 생성되었는지 구분합니다.",
+          "tourOrder": 2
+        },
+        {
+          "title": "NAV_FRAME 열거형",
+          "lineRange": [
+            109,
+            123
+          ],
+          "explanation": "MAVLink MAV_FRAME과 호환되는 좌표계 정의로, 전역 절대/상대 고도, 지형 고도, 로컬 NED 등을 나타냅니다.",
+          "tourOrder": 2
+        },
+        {
+          "title": "mission_item_s 구조체",
+          "lineRange": [
+            125,
+            190
+          ],
+          "explanation": "`-Wpadded`를 오류로 승격시켜 숨은 패딩이 생기면 컴파일이 실패하도록 했습니다. 메모리와 디스크(dataman) 형식이 플랫폼에 관계없이 동일해야 하기 때문이며, `#pragma pack` 대신 명시적 패딩 필드를 사용해 비정렬 접근을 피합니다. 내비게이션 파라미터 struct와 `params[7]` 배열을 union으로 겹쳐 위치형/비위치형 명령을 모두 수용하고, frame·autocontinue 등은 비트필드로 압축합니다.",
+          "tourOrder": 3
+        },
+        {
+          "title": "dataman 보조 구조체",
+          "lineRange": [
+            192,
+            221
+          ],
+          "explanation": "`mission_stats_entry_s`는 geofence·safe point 저장 상태 정보, `mission_fence_point_s`는 geofence 다각형 정점 또는 원의 정보를 담습니다. 마찬가지로 명시적 패딩 필드로 크기를 정렬합니다."
+        },
+        {
+          "title": "PositionYawSetpoint와 CRC 구조체",
+          "lineRange": [
+            223,
+            255
+          ],
+          "explanation": "`PositionYawSetpoint`는 RTL 상태머신 등에서 위치와 yaw 목표를 간단히 주고받기 위한 구조체입니다. `CrcMissionItem`은 미션 CRC32 계산에 필요한 필드만 packed로 모은 것입니다. 마지막에 diagnostic 설정을 복원하고 mission 토픽 헤더를 포함합니다.",
+          "tourOrder": 3
+        }
+      ]
+    },
+    "src/modules/navigator/navigator_mode.h": {
+      "overview": "모든 Navigator 내부 모드(Mission, Loiter, RTL, Takeoff, Land 등)의 추상 기반 클래스 선언입니다. 활성화/비활성화 전이에 따라 호출되는 네 가지 가상 콜백을 정의해, 각 모드가 상태 전환 시점만 구현하면 되도록 하는 Template Method 패턴을 제공합니다. 투어 2단계에서 Navigator 골격의 핵심 추상화로 소개됩니다.",
+      "sections": [
+        {
+          "title": "클래스 선언과 run 인터페이스",
+          "lineRange": [
+            42,
+            61
+          ],
+          "explanation": "`Navigator`는 전방 선언만 해 순환 include를 피합니다. 복사를 금지하고, 순수 가상 `initialize()`를 파생 클래스가 구현하도록 강제합니다. 외부에서는 `run(bool active)` 하나만 호출하며, `getNavigatorStateId()`는 이 모드가 대응하는 nav_state를 반환해 navigator_status 발행에 쓰입니다.",
+          "tourOrder": 2
+        },
+        {
+          "title": "생명주기 콜백",
+          "lineRange": [
+            63,
+            83
+          ],
+          "explanation": "`on_inactive`(비활성 중 매 주기), `on_activation`(활성화 1회), `on_inactivation`(비활성화 1회), `on_active`(활성 중 매 주기) 네 가지 훅입니다. 주석대로 position setpoint triplet은 `on_activation`에서 초기화해야 합니다. `updateFailsafeChecks()`는 기본 구현이 비어 있는 선택적 훅입니다.",
+          "tourOrder": 2
+        },
+        {
+          "title": "보호·비공개 멤버",
+          "lineRange": [
+            85,
+            91
+          ],
+          "explanation": "파생 모드는 `_navigator` 포인터로 Navigator의 공유 상태에 접근합니다. 활성 여부 `_active`와 상태 ID는 비공개로 두어 `run()`만이 전이를 관리하도록 합니다.",
+          "tourOrder": 2
+        }
+      ]
+    },
+    "src/modules/navigator/navigator_mode.cpp": {
+      "overview": "NavigatorMode 기반 클래스의 구현으로, 활성 플래그의 이전 값과 현재 값을 비교해 적절한 생명주기 콜백을 호출하는 작은 상태머신을 담고 있습니다. Navigator 메인 루프가 매 주기 모든 모드에 `run(active)`를 호출하면 이 파일의 로직이 전이를 판별합니다. 투어 2단계에서 다룹니다.",
+      "sections": [
+        {
+          "title": "생성자",
+          "lineRange": [
+            42,
+            52
+          ],
+          "explanation": "Navigator 포인터와 상태 ID를 저장하고 `on_inactivation()`과 `on_inactive()`를 호출합니다. 주의할 점은 C++ 생성자 안에서의 가상 호출은 파생 클래스가 아닌 NavigatorMode 자신의 구현으로 바인딩된다는 것으로, 실제 파생 모드의 초기화는 Navigator 생성자에서 호출하는 `initialize()`가 담당합니다.",
+          "tourOrder": 2
+        },
+        {
+          "title": "run: 전이 판별",
+          "lineRange": [
+            54,
+            78
+          ],
+          "explanation": "`active`와 이전 `_active`의 네 가지 조합에 따라 activation / active(+`updateFailsafeChecks`) / inactivation / inactive 콜백을 호출하고 마지막에 `_active`를 갱신합니다. 활성화된 첫 주기에는 `on_active`가 호출되지 않는 등, 전이 주기와 정상 주기가 명확히 분리된다는 점을 기억해 두면 파생 모드 코드를 읽기 쉽습니다.",
+          "tourOrder": 2
+        },
+        {
+          "title": "기본 콜백 구현",
+          "lineRange": [
+            80,
+            100
+          ],
+          "explanation": "대부분 빈 구현이며, `on_activation()`의 기본 동작만 현재 position setpoint를 무효화합니다. 파생 클래스가 오버라이드하지 않으면 안전하게 '목표 없음' 상태로 시작하게 됩니다.",
+          "tourOrder": 2
+        }
+      ]
+    },
+    "src/modules/navigator/mission_block.h": {
+      "overview": "MissionBlock 클래스 선언입니다. NavigatorMode를 상속해 미션 아이템을 다루는 공통 기능(도달 판정, position setpoint 변환, 로이터/이륙/착륙 아이템 생성, 명령 발행)을 제공하며, Mission·RTL·Loiter·Takeoff·Land 등 대부분의 모드가 이를 상속합니다. 투어 3단계 '미션 아이템을 setpoint로'의 중심 인터페이스입니다.",
+      "sections": [
+        {
+          "title": "include와 상수",
+          "lineRange": [
+            42,
+            59
+          ],
+          "explanation": "NavigatorMode와 navigation.h를 포함합니다. `kCosineExitCourseThreshold`는 cos(5°)로, 고정익이 로이터를 빠져나갈 때 다음 웨이포인트 방향과의 오차 허용치로 쓰입니다.",
+          "tourOrder": 3
+        },
+        {
+          "title": "공개 API",
+          "lineRange": [
+            61,
+            129
+          ],
+          "explanation": "`item_contains_position`, `item_contains_gate`, `item_contains_marker`, `get_absolute_altitude_for_item(item, home_alt)`는 static이라 인스턴스 없이(예: 타당성 검사기에서) 쓸 수 있습니다. 명령 타임아웃 설정, 위치 복사, 정렬(align) 아이템 생성, failsafe 검사 오버라이드도 선언되어 있습니다.",
+          "tourOrder": 3
+        },
+        {
+          "title": "파생 모드용 보호 헬퍼",
+          "lineRange": [
+            131,
+            202
+          ],
+          "explanation": "`HeadingMode` 열거형과 함께 핵심인 `is_mission_item_reached_or_completed()`와 `mission_item_to_position_setpoint()`가 선언됩니다. 현재 위치·setpoint·마지막 GCS 링크 위치 등에서 로이터 아이템을 만드는 함수들과, `PositionYawSetpoint`로부터 loiter-to-alt/hold/이동/착륙 아이템을 만드는 함수가 있어 RTL 같은 모드가 아이템 시퀀스를 손쉽게 구성합니다.",
+          "tourOrder": 3
+        },
+        {
+          "title": "명령 발행과 상태 필드",
+          "lineRange": [
+            204,
+            234
+          ],
+          "explanation": "`issue_command`는 MAV_CMD_DO_* 같은 즉시 실행 명령을 vehicle_command로 보냅니다. `_mission_item`이 현재 실행 중인 아이템이고, 위치/yaw 도달 플래그와 도달 시각, 윈치·그리퍼 같은 타임아웃형 명령의 시작 시각과 대기 시간을 보관합니다.",
+          "tourOrder": 3
+        },
+        {
+          "title": "비공개 failsafe",
+          "lineRange": [
+            236,
+            238
+          ],
+          "explanation": "최대 HAGL(지면 고도) 초과를 감시하는 `updateMaxHaglFailsafe()`만 비공개로 둡니다."
+        }
+      ]
+    },
+    "src/modules/navigator/mission_block.cpp": {
+      "overview": "MissionBlock의 구현으로, 미션 아이템이 '도달/완료'되었는지 판정하고 아이템을 위치 제어기가 이해하는 `position_setpoint_s`로 변환하는 핵심 로직을 담고 있습니다. 명령형 아이템은 vehicle_command로 발행하고, 로이터·이륙·착륙 아이템 생성과 지형 충돌 회피·HAGL failsafe도 처리합니다. 투어 3단계에서 가장 중요한 파일입니다.",
+      "sections": [
+        {
+          "title": "include와 생성자",
+          "lineRange": [
+            43,
+            62
+          ],
+          "explanation": "Navigator·geo·mathlib 헤더를 포함하고, 생성자는 NavigatorMode 생성자에 위임만 합니다.",
+          "tourOrder": 3
+        },
+        {
+          "title": "명령 유형별 완료 판정",
+          "lineRange": [
+            64,
+            159
+          ],
+          "explanation": "`nav_cmd`로 먼저 분기합니다. 카메라·ROI·속도 변경 같은 즉시 실행 명령은 바로 true, LAND는 착륙 감지 결과, LOITER_UNLIMITED/IDLE은 영원히 false입니다. VTOL 전환은 실제 기체 타입 변화를 확인하고, DELAY는 도달 플래그를 즉시 세워 시간만 보게 하며, 윈치·그리퍼·짐벌 명령은 `_command_timeout` 동안 기다립니다. 나머지는 3D 웨이포인트로 간주해 아래 거리 판정으로 넘어갑니다.",
+          "tourOrder": 3
+        },
+        {
+          "title": "위치·yaw 도달 판정",
+          "lineRange": [
+            160,
+            416
+          ],
+          "explanation": "WGS84 거리로 수평/수직 오차를 구하고 기체·명령 유형별 수락 반경과 비교합니다. 멀티콥터 이륙은 고도만 보며, 이륙 고도가 수락 반경보다 작으면 반경을 절반으로 줄이는 edge case 처리가 있습니다. 위치 도달 후 멀티콥터는 yaw 오차가 임계값 이내인지 확인하고, `force_heading`인데 타임아웃 내에 맞추지 못하면 미션 실패를 보고합니다. 고정익 등은 yaw 도달을 자동으로 인정합니다.",
+          "tourOrder": 3
+        },
+        {
+          "title": "체류 시간과 이탈 경로",
+          "lineRange": [
+            418,
+            510
+          ],
+          "explanation": "위치와 yaw가 모두 도달하면 `time_inside` 체류 시간을 확인합니다. 고정익 로이터에서는 다음 웨이포인트 방향으로의 이탈 코스를 확인하고, `loiter_exit_xtrack`이 설정되면 로이터 원의 접선 위치를 계산해 current setpoint 좌표를 교체함으로써 자연스럽게 원을 빠져나가게 합니다.",
+          "tourOrder": 3
+        },
+        {
+          "title": "도달 리셋과 명령 발행",
+          "lineRange": [
+            512,
+            561
+          ],
+          "explanation": "`reset_mission_item_reached`는 세 상태 필드를 초기화합니다. `issue_command`는 위치·게이트·마커 아이템은 건너뛰고, NAV_CMD 값이 MAV_CMD와 같다는 점을 이용해 `params[0..6]`을 그대로 vehicle_command에 복사합니다. ROI 위치는 float 정밀도 손실을 피하려 double lat/lon을 별도로 넣고 상대 고도를 절대 고도로 바꿉니다.",
+          "tourOrder": 3
+        },
+        {
+          "title": "아이템 분류 헬퍼",
+          "lineRange": [
+            563,
+            615
+          ],
+          "explanation": "체류 시간은 멀티콥터 WAYPOINT, LOITER_TIME_LIMIT, DELAY에만 적용됩니다. 타임아웃형 명령은 윈치·그리퍼·짐벌 pitch/yaw로, 주석에 DO_* 명령에 타임아웃을 두는 것이 개념적으로 어색하다는 TODO가 남아 있습니다. 위치 포함 여부는 웨이포인트·로이터·이륙·착륙 계열 명령으로 판정합니다.",
+          "tourOrder": 3
+        },
+        {
+          "title": "미션 아이템 → position setpoint",
+          "lineRange": [
+            617,
+            700
+          ],
+          "explanation": "위치형 아이템만 변환합니다. lat/lon/절대 고도/yaw, 로이터 반경(음수면 반시계)과 수락 반경을 채우고, Navigator에서 순항 속도·스로틀을 가져오며 스로틀이 0이면 활공으로 간주합니다. 이미 비행 중이면 TAKEOFF를 일반 POSITION으로 취급하고, 이륙 시 yaw는 FlightTaskAuto가 처리하도록 NAN으로 둡니다. LOITER_TO_ALT는 현재 고도에서 시작하도록 고도를 덮어쓴 뒤 LOITER로 fallthrough합니다.",
+          "tourOrder": 3
+        },
+        {
+          "title": "로이터·이륙·착륙 아이템 생성",
+          "lineRange": [
+            702,
+            918
+          ],
+          "explanation": "현재 setpoint, 현재 위치(최소 로이터 고도 강제), 제동 거리를 고려한 정지점, 마지막 GCS 링크 위치 등 다양한 기준으로 로이터 아이템을 만듭니다. 이륙·착륙·idle·VTOL 전환 아이템 생성 함수와 절대 고도 계산, 정렬 아이템 생성이 이어지고, `initialize()`는 `_mission_item`을 NAN 위치와 기본 반경으로 초기화합니다.",
+          "tourOrder": 3
+        },
+        {
+          "title": "PositionYawSetpoint 기반 아이템",
+          "lineRange": [
+            920,
+            990
+          ],
+          "explanation": "RTL 등에서 쓰는 빌더 함수들로, `PositionYawSetpoint`를 받아 LOITER_TO_ALT, LOITER_TIME_LIMIT/UNLIMITED(시간이 음수면 무기한), WAYPOINT, LAND 아이템을 채웁니다. 모두 절대 고도·온보드 origin을 사용합니다.",
+          "tourOrder": 4
+        },
+        {
+          "title": "정밀 착륙과 지형·HAGL 안전장치",
+          "lineRange": [
+            992,
+            1069
+          ],
+          "explanation": "`startPrecLand`는 land_precision 값에 따라 PrecLand를 opportunistic/required 모드로 활성화합니다. 지형 회피 함수는 거리 센서가 NAV_MIN_GND_DIST보다 가깝고 하강 중이면 고도 setpoint를 현재 고도로 고정하고 triplet을 재발행합니다. HAGL failsafe는 목표 고도가 추정기가 허용하는 최대 지면 고도를 넘으면 commander에 failsafe를 요청하고 현재 위치에서 로이터하며, 고정익 전환 중에는 더 위험하므로 우회합니다.",
+          "tourOrder": 3
+        }
+      ]
+    },
+    "src/modules/navigator/mission_base.h": {
+      "overview": "MissionBase 클래스 선언입니다. MissionBlock 위에 dataman에서 미션 아이템을 캐시·로드하고, DO_JUMP 제어 흐름을 따라 다음/이전 아이템으로 이동하며, 미션 유효성 검사와 진행 상태 발행을 처리하는 공통 미션 엔진을 정의합니다. Mission 모드와 미션 기반 RTL이 이를 상속하며, 투어 3단계에서 미션 실행 구조를 이해하는 데 핵심입니다.",
+      "sections": [
+        {
+          "title": "include와 전방 선언",
+          "lineRange": [
+            40,
+            63
+          ],
+          "explanation": "dataman 클라이언트, geofence/mission/vehicle 관련 uORB 토픽, mission_block.h를 포함합니다.",
+          "tourOrder": 3
+        },
+        {
+          "title": "공개 생명주기 오버라이드",
+          "lineRange": [
+            65,
+            76
+          ],
+          "explanation": "MissionBlock과 ModuleParams를 상속하며 생성자에서 dataman 캐시 크기를 받습니다. NavigatorMode의 네 콜백을 모두 오버라이드하고, Navigator가 RTL 전환 시 미션 착륙 여부를 확인하는 `isLanding()`을 가상 함수로 제공합니다.",
+          "tourOrder": 3
+        },
+        {
+          "title": "작업 단계와 순회 정책 열거형",
+          "lineRange": [
+            78,
+            105
+          ],
+          "explanation": "`WorkItemType`은 하나의 미션 아이템을 상승→이동→헤딩 정렬→착륙 같은 하위 단계로 쪼개 실행하기 위한 내부 상태입니다. `MissionTraversalType`은 DO_JUMP를 따를지 무시할지를 지정하며, dataman 로드 대기 최대 시간(500ms)도 정의됩니다.",
+          "tourOrder": 3
+        },
+        {
+          "title": "아이템 탐색과 이동",
+          "lineRange": [
+            107,
+            271
+          ],
+          "explanation": "다음/이전 위치 아이템 검색과 `goToNextItem`, `goToPreviousItem`, `goToItem`, `goToMissionLandStart`, `setMissionToClosestItem` 등 미션 인덱스 이동 API입니다. 대부분 '모드 기본 정책' 오버로드와 '명시적 순회 정책' 오버로드 쌍으로 제공됩니다. `getNonJumpItem`은 DO_JUMP 아이템을 해석해 실제 실행할 아이템을 찾고 필요하면 점프 카운터를 기록합니다.",
+          "tourOrder": 3
+        },
+        {
+          "title": "미션 처리와 파생 클래스 훅",
+          "lineRange": [
+            272,
+            431
+          ],
+          "explanation": "유효성 검사, 미션 업데이트 반영, `advance_mission`, `set_mission_items`, 현재 아이템 로드, 결과 설정 등 실행 흐름 함수가 선언됩니다. `setActiveMissionItems()`와 `setNextMissionItem()`은 순수 가상으로 Mission/RTL 등이 구체 동작을 정의하고, `traversalType()`은 미션 기반 RTL이 DO_JUMP를 무시하도록 오버라이드할 수 있는 정책 훅입니다.",
+          "tourOrder": 3
+        },
+        {
+          "title": "보호 상태 멤버",
+          "lineRange": [
+            433,
+            454
+          ],
+          "explanation": "미션 유효성·활성화 여부, 현재 `mission_s`, 초기 상승 고도, 일시정지/재개 인덱스, dataman 캐시와 클라이언트, 관련 구독·발행 객체를 보관합니다. 캐시 크기의 부호로 이전 아이템을 미리 읽을지(역방향 미션)를 표현하는 점이 특이합니다.",
+          "tourOrder": 3
+        },
+        {
+          "title": "비공개 구현 세부",
+          "lineRange": [
+            455,
+            606
+          ],
+          "explanation": "DO_JUMP 반복 상한(10회), dataman 캐시 갱신, 재시작 검사, 헤딩 갱신, 착륙 중단 등이 선언됩니다. 미션 재개 시 상태를 복원하기 위해 짐벌·카메라 모드·트리거·속도 변경 아이템을 캐시해 두었다가 replay하는 함수들이 있으며, 홈 위치 변경 감지 카운터와 MIS_MNT_YAW_CTL 파라미터도 여기 있습니다."
+        }
+      ]
+    },
+    "src/modules/navigator/mission.cpp": {
+      "overview": "`Mission` 클래스는 `MissionBase`를 상속해 AUTO_MISSION 내비게이션 상태를 담당하며, dataman에 저장된 미션 아이템을 읽어 `position_setpoint_triplet`(previous/current/next)으로 변환합니다. 이륙 전 상승(climb), VTOL 이륙 후 헤딩 정렬과 전환, 착륙 등 여러 단계를 `WorkItemType`이라는 작은 상태 기계로 쪼개 처리하는 것이 핵심입니다. 투어 3단계 '미션 아이템을 setpoint로'에서 `MissionBlock`/`MissionBase`가 제공하는 변환 유틸리티가 실제 미션 흐름에서 어떻게 쓰이는지 보여주는 구체적인 구현 파일입니다.",
+      "sections": [
+        {
+          "title": "헤더와 미션 캐시 크기",
+          "lineRange": [
+            1,
+            64
+          ],
+          "explanation": "라이선스 헤더 뒤에 `mission.h`, `navigator.h`, dataman/uORB 토픽, 이벤트 시스템 헤더를 포함합니다. `DEFAULT_MISSION_CACHE_SIZE = 10`은 `MissionBase`에 넘겨지는 dataman 캐시 크기로, 다음 아이템들을 미리 읽어 두어 비행 중 blocking 읽기를 줄이기 위한 값입니다.",
+          "tourOrder": 3
+        },
+        {
+          "title": "생성자와 활성/비활성 훅",
+          "lineRange": [
+            66,
+            91
+          ],
+          "explanation": "생성자는 캐시 크기와 `NAVIGATION_STATE_AUTO_MISSION`을 `MissionBase`에 전달할 뿐입니다. `on_activation()`은 `_need_mission_save`를 세우고 `check_mission_valid(true)`로 미션 유효성을 강제로 다시 검사한 뒤 부모 구현을 호출합니다. `on_inactive()`는 기체가 disarm 상태일 때만 `save_mission_state()`를 호출하는데, dataman 쓰기가 blocking 연산이므로 비행 중에는 미루는 설계입니다.",
+          "tourOrder": 3
+        },
+        {
+          "title": "현재 미션 인덱스 변경",
+          "lineRange": [
+            94,
+            134
+          ],
+          "explanation": "`set_current_mission_index()`는 GCS 등이 요청한 인덱스로 이동합니다. 미션이 유효하고 범위 안일 때만 `goToItem(..., FollowMissionControlFlow)`을 호출하며, 실패하면 기존 인덱스를 유지하고 false를 반환합니다. 이미 활성 상태라면 `reset_triplets()`로 '이전→현재' 직선 추종을 끊고 setpoint를 즉시 갱신하며, `_inactivation_index = -1`로 사용자가 직접 인덱스를 바꿨음을 기록합니다.",
+          "tourOrder": 3
+        },
+        {
+          "title": "이륙 지점 이동 필요 여부",
+          "lineRange": [
+            136,
+            149
+          ],
+          "explanation": "멀티콥터 모드의 VTOL에서 `NAV_CMD_VTOL_TAKEOFF` 아이템의 좌표가 현재 위치에서 acceptance radius보다 멀면 true를 반환합니다. 이 값은 이후 `handleTakeoff()`에서 전환 뒤 이륙 웨이포인트로 이동하는 `WORK_ITEM_TYPE_TRANSITION_AFTER_TAKEOFF` 단계를 둘지 결정하는 데 쓰입니다.",
+          "tourOrder": 3
+        },
+        {
+          "title": "다음 아이템 로드와 FW 이륙 건너뛰기",
+          "lineRange": [
+            151,
+            198
+          ],
+          "explanation": "`setActiveMissionItems()`의 앞부분입니다. `getNextPositionItems()`로 현재 이후 위치를 가진 아이템을 최대 2개 찾고 `_dataman_cache.loadWait()`로 읽으며, 읽기가 실패하면 그 지점에서 개수를 잘라냅니다. 이어서 고정익 모드로 이미 공중에 있는 경우 TAKEOFF/VTOL_TAKEOFF 아이템은 의미가 없으므로 다음 아이템으로 넘어가고, 더 없으면 `setEndOfMissionItems()`로 미션을 끝냅니다.",
+          "tourOrder": 3
+        },
+        {
+          "title": "위치 아이템을 setpoint triplet으로",
+          "lineRange": [
+            200,
+            292
+          ],
+          "explanation": "위치를 가진 아이템이면 `handleTakeoff()`/`handleLanding()`이 work item 타입을 결정한 뒤 `mission_item_to_position_setpoint()`로 `current`를 채웁니다(정밀 착륙은 예외). 멀티콥터가 hold 시간이나 timeout이 있는 웨이포인트에서 감속할 수 있도록 `next.valid=false`로 만드는 트릭이 있으며, 코드 주석도 이를 'hacky'하다고 인정합니다. gate 아이템은 다음 위치 아이템을 current로 쓰고, DELAY는 next를 무효화하며, 그 외에는 VTOL 전환 처리로 넘어갑니다. 마지막으로 current가 실제로 바뀐 경우에만 previous를 갱신하고, 명령 발행·결과 publish·triplet 갱신 플래그를 세웁니다.",
+          "tourOrder": 3
+        },
+        {
+          "title": "이륙 work item 처리",
+          "lineRange": [
+            294,
+            409
+          ],
+          "explanation": "`handleTakeoff()`는 하나의 TAKEOFF 아이템을 여러 단계로 쪼갭니다. `_mission_init_climb_altitude_amsl`이 유효하면 현재 위치에서 그 고도까지 상승하는 CLIMB 단계를 끼워 넣고, 원래 아이템은 next로 밀어 둡니다. 멀티콥터에서 상승이 필요 없는 TAKEOFF는 일반 WAYPOINT로 취급하고, VTOL 이륙은 CLIMB → ALIGN_HEADING(목표 방위로 yaw 고정) → 전환 → TRANSITION_AFTER_TAKEOFF(고정익으로 이륙 지점 이동) 순서로 진행합니다. 각 분기는 '이전 work item 타입'(`_work_item_type`)을 보고 다음 단계를 정하는 상태 전이 구조입니다.",
+          "tourOrder": 3
+        },
+        {
+          "title": "VTOL 전환 전 헤딩 정렬",
+          "lineRange": [
+            411,
+            442
+          ],
+          "explanation": "`NAV_CMD_DO_VTOL_TRANSITION` 아이템에서 멀티콥터 상태로 비행 중이면 먼저 다음 웨이포인트 방향으로 yaw를 맞추는 ALIGN_HEADING 단계를 넣고, current setpoint를 그 웨이포인트로 설정합니다. 정렬이 끝나면 previous를 current로 복사하고 setpoint 타입을 POSITION으로 유지해, 전환 중에는 고정익 위치 제어기가 추종할 경로를 스스로 생성하도록 합니다.",
+          "tourOrder": 3
+        },
+        {
+          "title": "미션 상태 저장",
+          "lineRange": [
+            444,
+            497
+          ],
+          "explanation": "`save_mission_state()`는 현재 시퀀스(`current_seq`)를 dataman의 `DM_KEY_MISSION_STATE`에 기록합니다. arm 상태면 플래그만 세우고 반환하며, 저장된 상태의 dataman ID·count·mission_id가 현재 미션과 같고 시퀀스만 달라졌을 때만 다시 씁니다. 읽기 자체가 실패하면 미션 퍼블리셔 쪽 오류로 보고 critical 로그와 이벤트를 남긴 뒤 현재 상태로 덮어씁니다.",
+          "tourOrder": 3
+        }
+      ]
+    },
+    "src/modules/navigator/mission_params.yaml": {
+      "overview": "Navigator 모듈의 'Mission' 그룹 파라미터를 정의하는 YAML입니다. 빌드 시 이 정의로부터 파라미터 메타데이터와 C++ 접근 코드가 생성되며, `MIS_TAKEOFF_ALT`, `MIS_TKO_LAND_REQ` 같은 값은 미션 실행(`mission.cpp`)과 타당성 검사(`FeasibilityChecker`)에서 사용됩니다. 투어 3단계에서 미션 동작을 조정하는 설정 표면으로 소개됩니다.",
+      "sections": [
+        {
+          "title": "모듈 선언과 기본 이륙 고도",
+          "lineRange": [
+            1,
+            16
+          ],
+          "explanation": "`module_name: navigator` 아래 Mission 그룹을 선언합니다. `MIS_TAKEOFF_ALT`는 이륙 아이템에 고도가 명시되지 않았을 때 쓰는 상대 고도(기본 2.5 m)이며, `min`/`decimal`/`increment`는 GCS UI에서 값을 편집할 때 쓰이는 메타데이터입니다.",
+          "tourOrder": 3
+        },
+        {
+          "title": "이륙/착륙 요구 조건과 첫 웨이포인트 거리",
+          "lineRange": [
+            17,
+            46
+          ],
+          "explanation": "`MIS_TKO_LAND_REQ`는 미션에 takeoff/landing 아이템이 반드시 있어야 하는지를 enum으로 지정하며, 값 4·5는 '둘 다 있거나 둘 다 없어야 함' 같은 조합 규칙입니다. `MIS_DIST_1WP`는 Home에서 첫 웨이포인트까지의 거리 경고 임계값으로, 설명대로 미션 유효성에는 영향을 주지 않고 경고만 발생시킵니다.",
+          "tourOrder": 3
+        },
+        {
+          "title": "yaw·짐벌·착륙 중단 설정",
+          "lineRange": [
+            47,
+            99
+          ],
+          "explanation": "`MIS_MNT_YAW_CTL`은 ROI 아이템에서 기체 대신 짐벌이 yaw를 담당할지 결정합니다. `MIS_YAW_TMT`/`MIS_YAW_ERR`는 heading을 강제하는 웨이포인트(예: VTOL 전진 전환)에서 목표 yaw 도달 판정의 timeout과 허용 오차입니다. `MIS_LND_ABRT_ALT`는 착륙 중단 시 최소 상승 고도로, `land.cpp`의 abort 처리에서 이 값을 더해 reposition 명령을 만듭니다.",
+          "tourOrder": 3
+        },
+        {
+          "title": "페이로드 명령 timeout",
+          "lineRange": [
+            100,
+            115
+          ],
+          "explanation": "`MIS_COMMAND_TOUT`은 그리퍼·윈치·짐벌 같은 페이로드 명령이 완료될 때까지 미션 진행을 기다리는 시간입니다. 기본값 0이면 대기하지 않습니다.",
+          "tourOrder": 3
+        }
+      ]
+    },
+    "src/modules/navigator/rtl.h": {
+      "overview": "`RTL` 클래스는 Return 모드의 진입점으로, 실제 귀환 경로를 직접 비행하는 대신 상황에 맞는 하위 구현(`RtlDirect`, `RtlDirectMissionLand`, `RtlMissionFast`, `RtlMissionFastReverse`)을 선택해 위임하는 전략(strategy) 패턴의 조정자입니다. 목적지(Home, 미션 착륙 지점, 안전 지점/rally point) 탐색, 귀환 고도 계산, 남은 시간 추정 publish를 맡습니다. 투어 4단계 'RTL·이륙·착륙·로이터 모드'의 구조적 중심입니다.",
+      "sections": [
+        {
+          "title": "헤더와 하위 RTL 구현 포함",
+          "lineRange": [
+            1,
+            64
+          ],
+          "explanation": "`NavigatorMode`, dataman 클라이언트와 함께 네 가지 RTL 구현 헤더(`rtl_direct.h` 등)와 `rtl_base.h`를 포함합니다. `rtl_status`, `rtl_time_estimate` 토픽 헤더는 이 클래스가 귀환 상태와 예상 시간을 외부에 publish한다는 것을 보여줍니다.",
+          "tourOrder": 4
+        },
+        {
+          "title": "공개 인터페이스와 RtlType",
+          "lineRange": [
+            66,
+            91
+          ],
+          "explanation": "`RTL`은 `NavigatorMode`와 `ModuleParams`를 다중 상속합니다. `RtlType` enum은 `rtl_status_s`의 상수에 1:1로 매핑되어 선택된 귀환 방식이 그대로 토픽에 실립니다. `set_return_alt_min()`은 최소 귀환 고도를 강제하고, `updateSafePoints()`는 rally point가 바뀌었을 때 캐시 재로딩을 예약하는 플래그만 세우는 가벼운 API입니다.",
+          "tourOrder": 4
+        },
+        {
+          "title": "목적지 탐색·고도 계산 메서드",
+          "lineRange": [
+            93,
+            200
+          ],
+          "explanation": "`DestinationType`으로 목적지 종류를 구분하고, `findRtlDestination()`/`findClosestSafePoint()`가 가장 가까운 안전 착륙 지점을 고릅니다. `reverseIsFurther()`는 미션 인덱스로 역방향 미션과 착륙 패턴 중 어느 쪽이 가까운지 판단하며(RTL_TYPE=4), `computeReturnAltitude()`는 `RTL_RETURN_ALT`와 cone 각도를 이용해 귀환 고도를 계산합니다. VTOL 착륙 접근(land approach) 관련 함수는 바람을 고려해 최적 접근 경로를 선택합니다.",
+          "tourOrder": 4
+        },
+        {
+          "title": "dataman 상태와 내부 데이터",
+          "lineRange": [
+            202,
+            233
+          ],
+          "explanation": "safe point를 dataman에서 비동기로 읽기 위한 `DatamanState` 상태 기계(UpdateRequestWait→Read→ReadWait→Load)가 정의됩니다. `_rtl_mission_type_handle`은 현재 선택된 `RtlBase` 구현을 가리키는 포인터이며, `RtlDirect _rtl_direct`는 값으로 보유한 기본 구현입니다. `_opaque_id`/`_safe_points_id`로 데이터 변경을 감지해 불필요한 재로딩을 피합니다.",
+          "tourOrder": 4
+        },
+        {
+          "title": "파라미터와 uORB 입출력",
+          "lineRange": [
+            235,
+            254
+          ],
+          "explanation": "`DEFINE_PARAMETERS`로 `RTL_TYPE`, `RTL_CONE_ANG`, `RTL_RETURN_ALT` 등을 바인딩합니다. 전역 위치·기체 상태·미션·Home·바람 토픽을 구독하고, `rtl_time_estimate`와 `rtl_status`를 publish합니다. 파라미터 업데이트 구독은 `SubscriptionInterval`로 1초 간격으로 제한됩니다.",
+          "tourOrder": 4
+        }
+      ]
+    },
+    "src/modules/navigator/rtl_direct.cpp": {
+      "overview": "`RtlDirect`는 목적지(Home 또는 안전 지점)로 직선 귀환하는 RTL 구현으로, CLIMBING → MOVE_TO_LOITER → LOITER_DOWN → LOITER_HOLD → (VTOL이면 MOVE_TO_LAND → TRANSITION_TO_MC) → MOVE_TO_LAND_HOVER → LAND → IDLE의 명시적 상태 기계로 동작합니다. 각 상태마다 `MissionBlock` 헬퍼로 미션 아이템을 만들고 setpoint triplet으로 변환하며, 남은 귀환 시간도 같은 상태 순서를 따라 추정합니다. 투어 4단계에서 `RTL`이 위임하는 대표 구현입니다.",
+      "sections": [
+        {
+          "title": "생성자",
+          "lineRange": [
+            1,
+            60
+          ],
+          "explanation": "`MissionBlock`을 `NAVIGATION_STATE_AUTO_RTL`로 초기화하고 `ModuleParams`를 연결합니다. 착륙 접근점(`_land_approach`)의 위경도·높이를 NAN으로 초기화해 '설정되지 않음'을 표현하며, 이후 `sanitizeLandApproach()`가 NAN을 기본값으로 대체합니다.",
+          "tourOrder": 4
+        },
+        {
+          "title": "모드 생명주기 훅",
+          "lineRange": [
+            62,
+            124
+          ],
+          "explanation": "`on_activation()`은 현재 상황에 맞는 시작 상태를 계산하고 순항 속도를 기본값으로 되돌린 뒤 첫 아이템을 설정하고 귀환 고도를 로그/이벤트로 알립니다. `on_active()`는 현재 아이템 도달 시 상태를 전이하고, LAND 이전 단계에서는 지형 충돌 회피 고도 보정을 수행하며, LAND 상태에서 정밀 착륙이 설정되면 `precland`를 구동합니다. 비활성화 시 정밀 착륙도 함께 끕니다.",
+          "tourOrder": 4
+        },
+        {
+          "title": "목적지와 접근점 설정",
+          "lineRange": [
+            126,
+            143
+          ],
+          "explanation": "`setRtlPosition()`은 `RTL`이 찾은 목적지와 loiter 접근점을 전달받는 진입점입니다. 모드가 이미 활성 상태이면 무시해 비행 중 목적지가 바뀌지 않도록 하고, 접근점이 목적지에서 acceptance radius보다 멀면 `_force_heading`을 켜서 접근 방향 heading을 강제합니다.",
+          "tourOrder": 4
+        },
+        {
+          "title": "상태 전이 함수",
+          "lineRange": [
+            145,
+            206
+          ],
+          "explanation": "`_updateRtlState()`는 순수한 switch 기반 상태 전이입니다. 멀티콥터이고 `RTL_LAND_DELAY`가 0이면 loiter 단계를 건너뛰고 바로 LAND로 가며, VTOL이 고정익 모드라면 MOVE_TO_LAND와 TRANSITION_TO_MC를 거쳐 호버로 전환합니다. LAND 다음은 IDLE로, 모드 종료를 의미합니다.",
+          "tourOrder": 4
+        },
+        {
+          "title": "상태별 미션 아이템 생성",
+          "lineRange": [
+            209,
+            388
+          ],
+          "explanation": "`set_rtl_item()`은 상태별로 목표 위치·고도·yaw를 담은 `PositionYawSetpoint`를 만들고 `setLoiterToAltMissionItem`, `setMoveToPositionMissionItem`, `setLandMissionItem` 등으로 아이템을 구성합니다. weather vane(`WV_EN`)이 켜져 있으면 yaw를 NAN으로 두어 바람 방향 정렬에 맡기고, LOITER_DOWN에서는 next를 착륙 지점으로 설정해 제어기가 미리 알 수 있게 합니다. 위치가 없는 아이템(VTOL 전환 등)은 `issue_command()`로 명령만 발행하고, 그 외에는 triplet의 current로 변환합니다.",
+          "tourOrder": 4
+        },
+        {
+          "title": "시작 상태 결정",
+          "lineRange": [
+            390,
+            412
+          ],
+          "explanation": "`getActivationState()`는 로버면 바로 LAND, 착륙 상태면 안전을 위해 IDLE, 현재 고도가 귀환 고도보다 낮거나 `_enforce_rtl_alt`이면 CLIMBING, 그 외에는 MOVE_TO_LOITER를 반환합니다. 시간 추정 함수도 이 함수를 재사용해 활성화 전 예상 경로를 계산합니다.",
+          "tourOrder": 4
+        },
+        {
+          "title": "귀환 시간 추정",
+          "lineRange": [
+            414,
+            545
+          ],
+          "explanation": "`calc_rtl_time_estimate()`는 시작 상태부터 switch의 의도적 fallthrough를 이용해 남은 구간(상승, 접근점까지 수평 이동, 하강, 대기, 착륙 지점까지 이동, 최종 하강)의 시간을 누적합니다. 고정익은 loiter 반경만큼 수평 거리를 빼고, `RTL_LAND_DELAY < 0`(무한 loiter)이면 계산을 멈춥니다. 현재 진행 중인 단계에서는 파라미터 대신 실제 고도를 시작점으로 사용해 추정치가 연속적으로 변하도록 합니다.",
+          "tourOrder": 4
+        },
+        {
+          "title": "파라미터 갱신과 접근점 보정",
+          "lineRange": [
+            547,
+            577
+          ],
+          "explanation": "`parameters_update()`는 `parameter_update` 토픽이 갱신됐을 때만 `updateParams()`를 호출합니다. `sanitizeLandApproach()`는 접근점의 위경도가 없으면 목적지를, 높이가 없으면 `목적지 고도 + RTL_DESCEND_ALT`를, loiter 반경이 없거나 0이면 `RTL_LOITER_RAD`를 채워 넣어 이후 계산에서 NAN이 퍼지지 않도록 합니다.",
+          "tourOrder": 4
+        },
+        {
+          "title": "로깅용 아이템 publish",
+          "lineRange": [
+            579,
+            606
+          ],
+          "explanation": "현재 RTL 상태 번호를 `sequence_current`에 담아 `navigator_mission_item` 토픽으로 publish합니다. 실제 비행에 쓰이는 값이 아니라 로그 분석 시 RTL이 어느 단계에 있었는지 추적하기 위한 용도입니다.",
+          "tourOrder": 4
+        }
+      ]
+    },
+    "src/modules/navigator/land.cpp": {
+      "overview": "`Land`는 현재 위치에서 착륙하는 AUTO_LAND 모드 구현으로, `MissionBlock`을 상속한 짧은 클래스입니다. 활성화 시 착륙 아이템을 setpoint로 변환하고, 활성 중에는 VTOL 후진 전환 처리, 착륙 감지 시 모드 완료, 착륙 중단(abort) 처리를 합니다. 투어 4단계에서 가장 단순한 내비게이터 모드의 예로 볼 수 있습니다.",
+      "sections": [
+        {
+          "title": "헤더와 생성자",
+          "lineRange": [
+            1,
+            47
+          ],
+          "explanation": "`land.h`와 `navigator.h`를 포함하고, 생성자는 `MissionBlock`에 `NAVIGATION_STATE_AUTO_LAND`를 넘기기만 합니다. 모드별 상태 ID를 부모에 전달하는 패턴은 다른 모드들과 동일합니다.",
+          "tourOrder": 4
+        },
+        {
+          "title": "활성화: 착륙 setpoint 설정",
+          "lineRange": [
+            49,
+            76
+          ],
+          "explanation": "`set_land_item()`으로 착륙 아이템을 만들고 미션 결과의 `finished`를 false로 초기화합니다. 멀티콥터이고 전역 위치가 유효하면 `preproject_stop_point()`로 현재 속도에서 감속해 멈출 지점을 예측해 착륙 지점으로 삼아, 급정지 없이 부드럽게 착륙하도록 합니다. previous/next는 무효화하고 순항 속도 초기화, 짐벌 중립 타이머 시작까지 처리합니다.",
+          "tourOrder": 4
+        },
+        {
+          "title": "활성 중: 전환과 착륙 완료",
+          "lineRange": [
+            78,
+            102
+          ],
+          "explanation": "VTOL이 후진 전환(back transition) 중이면 매 주기마다 정지 지점을 다시 예측해 착륙 위치를 갱신합니다. 착륙이 감지되면 미션 결과를 finished로 표시하고 `mode_completed()`를 호출한 뒤 idle 아이템으로 바꿔 모터가 idle setpoint를 받도록 합니다.",
+          "tourOrder": 4
+        },
+        {
+          "title": "착륙 중단 처리",
+          "lineRange": [
+            104,
+            120
+          ],
+          "explanation": "`abort_landing()`이 true이면 `VEHICLE_CMD_DO_REPOSITION` 명령을 publish해 Land 모드를 빠져나옵니다. 착륙 지점 고도를 모르므로 지면 0 m에서 중단했다는 최악의 경우를 가정해 현재 고도에 `MIS_LND_ABRT_ALT`를 더한 고도로 상승합니다. 모드가 직접 전환하지 않고 명령을 내보내 상위(commander)가 모드를 바꾸게 하는 간접 구조입니다.",
+          "tourOrder": 4
+        }
+      ]
+    },
+    "src/modules/navigator/loiter.cpp": {
+      "overview": "`Loiter`는 Hold(AUTO_LOITER) 모드를 구현합니다. 수동으로 Hold에 진입한 경우 현재 위치(멀티콥터는 제동 거리 반영)에 머물고, GCS의 reposition 명령이 들어오면 그 목표로 이동합니다. 링크 손실 failsafe 시 마지막 링크 위치에서 loiter하는 옵션도 처리합니다. 투어 4단계에서 RTL·Land와 함께 다루는 기본 모드입니다.",
+      "sections": [
+        {
+          "title": "헤더, 모듈 디스크립터, 생성자",
+          "lineRange": [
+            1,
+            51
+          ],
+          "explanation": "특이하게도 45행에서 `Navigator::desc`(모듈 task_spawn/custom_command/print_usage 디스크립터)가 이 파일에 정의되어 있습니다. Loiter 로직과는 무관한 Navigator 모듈 등록 코드이므로 읽을 때 혼동하지 않도록 주의하세요. 생성자는 `NAVIGATION_STATE_AUTO_LOITER`로 `MissionBlock`을 초기화합니다.",
+          "tourOrder": 4
+        },
+        {
+          "title": "생명주기 훅",
+          "lineRange": [
+            53,
+            92
+          ],
+          "explanation": "`on_activation()`은 reposition triplet이 유효하고 500 ms 이내에 갱신된 경우에만 reposition으로 처리하고, 아니면 수동 Hold로 보고 `set_loiter_position()`을 호출합니다. `on_active()`는 새 reposition을 계속 감시하며, `NAV_LTR_LAST_DL` 옵션과 GCS 링크 손실 failsafe가 겹치면 한 번만 마지막 링크 위치로 loiter 위치를 재설정합니다(`_loiter_at_last_link_position_executed` 플래그로 중복 방지).",
+          "tourOrder": 4
+        },
+        {
+          "title": "loiter 위치 결정",
+          "lineRange": [
+            94,
+            145
+          ],
+          "explanation": "disarm 상태로 착륙해 있으면 setpoint를 IDLE로만 바꾸고 반환합니다. 공중이면 우선순위에 따라 위치를 고릅니다: 링크 손실 시 마지막 링크 위치, 이미 orbit loiter 원 위에 있으면 기존 setpoint 유지, 멀티콥터는 제동 거리를 반영한 현재 위치, 그 외(고정익)는 현재 위치. 결과는 previous/next를 무효화한 단일 current setpoint로 변환됩니다.",
+          "tourOrder": 4
+        },
+        {
+          "title": "reposition 적용",
+          "lineRange": [
+            147,
+            174
+          ],
+          "explanation": "arm 상태에서만 동작하며, reposition triplet의 current를 그대로 `memcpy`해 setpoint로 사용하고 previous는 현재 위치·heading으로 설정해 현재 위치→목표 경로를 추종하게 합니다. 처리 후 reposition triplet을 `memset`으로 지워 같은 명령이 반복 적용되지 않게 합니다.",
+          "tourOrder": 4
+        }
+      ]
+    },
+    "src/modules/navigator/rtl_params.yaml": {
+      "overview": "Return 모드 관련 파라미터를 정의하는 YAML로, `rtl.h`/`rtl_direct.cpp`가 `DEFINE_PARAMETERS`로 바인딩하는 값들의 원천입니다. 귀환·하강 고도, 귀환 경로 유형(`RTL_TYPE`), 고도 cone, 정밀 착륙, 시간 추정 여유 등을 다룹니다. 투어 4단계에서 RTL 동작을 조정하는 설정 표면입니다.",
+      "sections": [
+        {
+          "title": "귀환·하강 고도와 지연",
+          "lineRange": [
+            1,
+            56
+          ],
+          "explanation": "`RTL_RETURN_ALT`(기본 60 m)는 목적지 기준 최소 귀환 고도로, 이미 더 높으면 상승하지 않습니다. `RTL_DESCEND_ALT`는 loiter/전환 고도, `RTL_LAND_DELAY`는 착륙 전 대기 시간이며 -1이면 착륙하지 않고 계속 loiter합니다(`rtl_direct.cpp`의 LOITER_HOLD 분기와 대응). `RTL_MIN_DIST`는 목적지 근처에서 cone 고도와 최종 yaw 규칙이 적용되는 반경입니다.",
+          "tourOrder": 4
+        },
+        {
+          "title": "귀환 유형 RTL_TYPE",
+          "lineRange": [
+            57,
+            82
+          ],
+          "explanation": "0~5 값으로 귀환 목적지와 경로를 선택합니다: 가장 가까운 안전 지점 직선 귀환, Home 제외 안전 지점, 미션 경로(정/역방향) 추종, 미션 착륙 패턴 포함 최근접 목적지 등. 이 값에 따라 `RTL`이 `RtlDirect`, `RtlMissionFast`, `RtlMissionFastReverse`, `RtlDirectMissionLand` 중 하나를 선택합니다.",
+          "tourOrder": 4
+        },
+        {
+          "title": "고도 cone, 정밀 착륙, loiter 반경",
+          "lineRange": [
+            83,
+            122
+          ],
+          "explanation": "`RTL_CONE_ANG`은 목적지 중심 원뿔의 반각으로, 목적지에 가까울수록 낮은 귀환 고도를 허용합니다(0이면 항상 `RTL_RETURN_ALT`, 90이면 `RTL_DESCEND_ALT`까지만). `RTL_PLD_MD`는 RTL 착륙 단계의 정밀 착륙 모드이며 `rtl_direct.cpp`의 LAND 상태에서 `land_precision`으로 쓰입니다. `RTL_LOITER_RAD`는 VTOL 전환을 위한 하강 loiter 반경입니다.",
+          "tourOrder": 4
+        },
+        {
+          "title": "시간 추정 여유와 접근 강제",
+          "lineRange": [
+            123,
+            155
+          ],
+          "explanation": "`RTL_TIME_FACTOR`와 `RTL_TIME_MARGIN`은 `시간 × factor + margin` 형태로 RTL 시간 추정치에 안전 여유를 더합니다. `RTL_APPR_FORCE`가 켜지면 착륙 접근(approach)이 정의된 RTL 지점만 후보로 고려합니다.",
+          "tourOrder": 4
+        }
+      ]
+    },
+    "src/modules/navigator/geofence.h": {
+      "overview": "`Geofence` 클래스 선언으로, dataman에 저장된 다각형/원형 펜스와 Home 기준 최대 수평·수직 거리 제한을 관리하고 특정 3D 지점이 허용 영역 안에 있는지 검사하는 API를 제공합니다. 펜스 데이터는 비동기 dataman 상태 기계로 로드되며, 결과는 `geofence_status` 토픽으로 publish됩니다. 투어 5단계 '지오펜스와 미션 타당성 검사'의 핵심 인터페이스입니다.",
+      "sections": [
+        {
+          "title": "헤더와 파일 경로 상수",
+          "lineRange": [
+            1,
+            59
+          ],
+          "explanation": "dataman 클라이언트, 지리 계산(`geo.h`), uORB 토픽 헤더를 포함합니다. `GEOFENCE_FILENAME`은 SD 카드의 `etc/geofence.txt` 경로로, 파일에서 펜스를 로드하는 기능에 쓰입니다.",
+          "tourOrder": 5
+        },
+        {
+          "title": "공개 API",
+          "lineRange": [
+            61,
+            148
+          ],
+          "explanation": "복사 생성/대입을 금지해 단일 인스턴스로 쓰이도록 합니다. `run()`은 주기적 백그라운드 작업, `checkPointAgainstAllGeofences()`는 최대 거리·고도·다각형/원을 모두 검사하는 종합 판정입니다. `isInsidePolygonOrCircle()`이 `virtual`인 것은 테스트나 파생 클래스에서 대체할 수 있게 하기 위함으로 보입니다. `loadFromFile()` 주석은 십진 도/DMS 두 가지 파일 형식을 설명하며, `GF_ACTION`·`GF_PREDICT` 등 파라미터 getter도 노출합니다.",
+          "tourOrder": 5
+        },
+        {
+          "title": "내부 데이터 구조",
+          "lineRange": [
+            150,
+            189
+          ],
+          "explanation": "`DatamanState`는 펜스를 비동기 로드하기 위한 상태입니다. `PolygonInfo`는 펜스 종류, dataman 인덱스와 함께 `vertex_count`(다각형)와 `circle_radius`(원)를 union으로 공유해 메모리를 아낍니다. `MapProjection`은 위경도를 로컬 미터 좌표로 투영해 다각형 내부 판정에 사용하고, `_opaque_id`로 펜스 데이터 변경을 감지합니다.",
+          "tourOrder": 5
+        },
+        {
+          "title": "내부 검사 함수",
+          "lineRange": [
+            191,
+            227
+          ],
+          "explanation": "`insidePolygon()`, `insideCircle()`, 이를 묶은 `checkPointAgainstPolygonCircle()`이 단일 펜스 판정을 담당합니다. `checkHomeRequirementsForGeofence()`와 `checkCurrentPositionRequirementsForGeofence()`는 펜스가 Home이나 현재 위치에 대해 요구 조건을 만족하는지 검사합니다.",
+          "tourOrder": 5
+        },
+        {
+          "title": "파라미터 바인딩",
+          "lineRange": [
+            229,
+            236
+          ],
+          "explanation": "`GF_ACTION`, `GF_SOURCE`, `GF_MAX_HOR_DIST`, `GF_MAX_VER_DIST`, `GF_PREDICT`를 `geofence_params.yaml` 정의와 연결합니다.",
+          "tourOrder": 5
+        }
+      ]
+    },
+    "src/modules/navigator/GeofenceBreachAvoidance/geofence_breach_avoidance.cpp": {
+      "overview": "`GeofenceBreachAvoidance`는 지오펜스 위반이 예측되거나 발생했을 때 기체가 머무를 안전한 loiter 지점과 고도를 계산합니다. 멀티콥터는 `VelocitySmoothing`으로 jerk 제한 제동 거리를 예측하고, 고정익은 좌우 테스트 포인트로 펜스 내부 방향을 찾아 선회 중심을 정합니다. 투어 5단계에서 `GF_PREDICT`(선제적 위반 처리)의 계산 엔진에 해당합니다.",
+      "sections": [
+        {
+          "title": "생성자와 MPC 파라미터 읽기",
+          "lineRange": [
+            1,
+            66
+          ],
+          "explanation": "자기 파라미터 외에 `MPC_JERK_MAX`, `MPC_ACC_HOR` 등 멀티콥터 위치 제어 모듈의 파라미터를 `param_find`로 직접 찾아 읽습니다. 제동 거리 계산이 실제 위치 제어기의 가속·jerk 한계와 일치해야 하기 때문입니다. 파라미터 갱신 시 펜스까지의 최소 수평/수직 거리도 다시 계산합니다.",
+          "tourOrder": 5
+        },
+        {
+          "title": "위치 설정과 테스트 포인트",
+          "lineRange": [
+            68,
+            100
+          ],
+          "explanation": "현재 위치와 Home을 저장하는 setter와 함께, 방위·거리로 지점을 계산하는 `waypointFromBearingAndDistance()`가 있습니다. 음수 거리를 방향을 180° 뒤집어 양수로 바꾸는 처리는 하위 geo 함수의 버그를 우회하는 임시 코드(TODO)입니다. `getFenceViolationTestPoint()`는 진행 방향 앞쪽의 검사 지점을 반환합니다.",
+          "tourOrder": 5
+        },
+        {
+          "title": "고정익 loiter 지점 생성",
+          "lineRange": [
+            102,
+            148
+          ],
+          "explanation": "펜스 위반 시 진행 방향의 좌·우 90° 지점이 펜스 내부인지 검사해, 한쪽만 내부면 그쪽으로, 아니면 반대 방향(180°)으로 loiter 중심을 둡니다. 고정익은 제자리에 멈출 수 없으므로 선회 원이 펜스 안에 들어가도록 방향을 고르는 것입니다. Home 최대 거리 초과 시에는 Home→테스트 포인트 방향으로 한계 거리보다 안쪽 지점을 사용합니다.",
+          "tourOrder": 5
+        },
+        {
+          "title": "멀티콥터 loiter 지점 생성",
+          "lineRange": [
+            150,
+            195
+          ],
+          "explanation": "진행 방향으로 펜스 경계까지의 거리를 0.5 m 정밀도의 이진 탐색으로 찾습니다. 제동 거리가 경계까지 남은 거리(최소 여유 거리 제외)보다 길면 경계에서 여유 거리만큼 뒤로 물러난 지점을, 그렇지 않으면 제동 거리만큼 앞의 지점을 목표로 합니다. 위반이 아니면서 속도가 0.5 m/s를 넘으면 제동 지점, 아니면 현재 위치를 반환합니다.",
+          "tourOrder": 5
+        },
+        {
+          "title": "loiter 고도 계산",
+          "lineRange": [
+            197,
+            215
+          ],
+          "explanation": "최대 고도 초과 시 고정익은 수직 테스트 거리의 두 배만큼 낮은 고도를, 멀티콥터는 수직 제동 거리와 최소 수직 여유를 반영한 고도를 반환합니다. 위반 유형이 고도가 아니면 현재 고도를 유지합니다.",
+          "tourOrder": 5
+        },
+        {
+          "title": "제동 거리 예측",
+          "lineRange": [
+            217,
+            280
+          ],
+          "explanation": "`VelocitySmoothing` 궤적 생성기에 현재 속도와 MPC 가속·jerk 한계를 넣고 정지까지의 총 이동 거리를 구한 뒤, 검사 주기(`GEOFENCE_CHECK_INTERVAL_US`) 동안 이동할 거리를 더합니다. 수직 방향은 상승/하강에 따라 다른 가속 한계를 쓰고 부호를 상승률에 맞춥니다. 최소 펜스 여유 거리는 속도 0에서의 궤적 거리의 두 배로 정의됩니다.",
+          "tourOrder": 5
+        },
+        {
+          "title": "Home 기준 지점 계산",
+          "lineRange": [
+            282,
+            293
+          ],
+          "explanation": "Home에서 테스트 포인트 방향으로 주어진 거리만큼 떨어진 지점을 계산합니다. `GF_MAX_HOR_DIST` 위반 시 원형 한계 안쪽에 loiter 지점을 두는 데 사용됩니다.",
+          "tourOrder": 5
+        }
+      ]
+    },
+    "src/modules/navigator/MissionFeasibility/FeasibilityChecker.hpp": {
+      "overview": "`FeasibilityChecker`는 업로드된 미션을 아이템 단위로 순회하며 기체 유형별 타당성(지원 명령, 이륙/착륙 위치, 고정익 착륙 패턴, 웨이포인트 간 거리 등)을 검사하는 클래스입니다. 스트리밍 방식(`processNextItem`)이라 전체 미션을 메모리에 올리지 않고 검사할 수 있으며, 결과는 비트필드 union으로 모아 둡니다. 투어 5단계에서 미션 실행 전 안전 검증을 담당하는 구성요소입니다.",
+      "sections": [
+        {
+          "title": "헤더와 기체 유형",
+          "lineRange": [
+            1,
+            57
+          ],
+          "explanation": "navigation 정의, Home·기체 상태·착륙 감지·RTL 상태 토픽을 포함합니다. `VehicleType` enum(RotaryWing/FixedWing/Vtol/Other)으로 기체별 검사 분기를 단순화합니다.",
+          "tourOrder": 5
+        },
+        {
+          "title": "공개 API",
+          "lineRange": [
+            59,
+            86
+          ],
+          "explanation": "`processNextItem()`은 아이템 하나와 인덱스·전체 개수를 받아 검사하며, 치명적 오류가 나면 false를 반환해 이후 검사를 중단할 수 있게 합니다. `someCheckFailed()`는 실패 비트가 하나라도 서 있는지 확인하고, `reset()`은 새 미션 검사 전에 내부 상태를 초기화합니다.",
+          "tourOrder": 5
+        },
+        {
+          "title": "구독, 파라미터, 실패 플래그",
+          "lineRange": [
+            88,
+            138
+          ],
+          "explanation": "Home·상태·착륙 감지·RTL 상태를 구독하고, `FW_LND_ANG`, `MIS_DIST_1WP`, `NAV_ACC_RAD`, `MIS_TKO_LAND_REQ` 값을 멤버로 캐시합니다. `checks_failed_u`는 검사 종류별 1비트 플래그와 `uint16_t value`를 union으로 겹쳐, 개별 설정과 '하나라도 실패' 판정을 모두 간단히 합니다. 나머지 멤버는 아이템을 순차 처리하며 이전 상태(이전 아이템, land start 인덱스, 마지막 좌표 등)를 기억하기 위한 것입니다.",
+          "tourOrder": 5
+        },
+        {
+          "title": "아이템별 검사 메서드",
+          "lineRange": [
+            140,
+            204
+          ],
+          "explanation": "`updateData()`로 외부 토픽을 갱신한 뒤, 각 아이템마다 명령 유효성, 이륙, 기체 유형 적합성, 착륙 패턴, 첫 웨이포인트 거리, 웨이포인트 간 거리, 고정익 착륙 접근 검사를 수행합니다. 각 함수는 실패 시 false를 반환하고 해당 플래그를 세우는 구조입니다.",
+          "tourOrder": 5
+        },
+        {
+          "title": "마지막 검사와 기체별 분기",
+          "lineRange": [
+            206,
+            252
+          ],
+          "explanation": "`checkTakeoffLandAvailable()`은 미션 끝에서 한 번 `MIS_TKO_LAND_REQ` 요구 조건을 검사합니다. `doCommonChecks`, `doVtolChecks`, `doFixedWingChecks`, `doMulticopterChecks`가 기체 유형별로 적용할 검사 묶음을 구성합니다.",
+          "tourOrder": 5
+        }
+      ]
+    },
+    "src/modules/navigator/MissionFeasibility/FeasibilityCheckerTest.cpp": {
+      "overview": "`FeasibilityChecker`의 gtest 단위 테스트입니다. uORB에 Home·위치·착륙·기체 유형을 직접 publish하는 테스트용 서브클래스를 두고, 파라미터를 바꿔가며 미션 아이템 시퀀스를 `processNextItem()`에 넣어 `someCheckFailed()` 결과를 검증합니다. 투어 5단계에서 타당성 규칙이 실제로 어떻게 동작하는지 사례로 보여주는 문서 역할도 합니다.",
+      "sections": [
+        {
+          "title": "테스트 fixture",
+          "lineRange": [
+            1,
+            48
+          ],
+          "explanation": "gtest와 `FeasibilityChecker.hpp`를 포함하고, `SetUp()`에서 파라미터 자동 저장을 끄고 모든 파라미터를 기본값으로 초기화해 테스트 간 간섭을 막습니다.",
+          "tourOrder": 5
+        },
+        {
+          "title": "테스트용 서브클래스",
+          "lineRange": [
+            50,
+            105
+          ],
+          "explanation": "`TestFeasibilityChecker`는 protected인 `updateParamsImpl()`을 `paramsChanged()`로 노출하고, Home/유효하지 않은 Home/현재 위치/착륙/기체 유형을 uORB에 publish하는 헬퍼를 제공합니다. 주의할 점: `publishLanded(bool landed)`는 인자를 무시하고 항상 `landed = true`를 publish합니다.",
+          "tourOrder": 5
+        },
+        {
+          "title": "인스턴스화와 아이템 유효성",
+          "lineRange": [
+            107,
+            144
+          ],
+          "explanation": "지원되는 WAYPOINT는 통과하고, 착륙 상태에서 첫 아이템이 LAND이면 실패하며 `processNextItem()`이 false(치명적)를 반환함을 확인합니다. Home 고도가 유효하지 않은데 상대 고도 아이템이 오면 즉시 실패하는 경우도 검증합니다.",
+          "tourOrder": 5
+        },
+        {
+          "title": "첫 웨이포인트 거리와 Home 아래 고도",
+          "lineRange": [
+            146,
+            212
+          ],
+          "explanation": "`MIS_DIST_1WP=500`으로 설정한 뒤 현재 위치가 없거나, 첫 웨이포인트가 501 m·499 m 떨어진 경우 모두 통과함을 확인합니다. 이는 YAML 설명대로 이 파라미터가 경고만 내고 유효성에는 영향을 주지 않음을 보여줍니다. 이어서 유효한 Home 없이 상대 고도 아이템을 쓰면 실패하는지 검사합니다.",
+          "tourOrder": 5
+        },
+        {
+          "title": "이륙 검사",
+          "lineRange": [
+            214,
+            257
+          ],
+          "explanation": "상대 이륙 고도가 음수(-5 m)이면 실패, 0.1 m이면 통과합니다. 또한 TAKEOFF 아이템이 첫 아이템이 아니라 두 번째에 오면 실패해야 함을 검증합니다.",
+          "tourOrder": 5
+        },
+        {
+          "title": "고정익 착륙 접근",
+          "lineRange": [
+            259,
+            364
+          ],
+          "explanation": "고정익 기체에서 착륙 지점과 이전 웨이포인트의 거리·고도 관계에 따른 착륙 접근 검사를 다룹니다. 예컨대 착륙 지점이 이전 웨이포인트의 loiter 반경 안에 있으면 안 된다는 규칙 등을 여러 시나리오로 확인합니다.",
+          "tourOrder": 5
+        },
+        {
+          "title": "고정익 착륙 패턴",
+          "lineRange": [
+            366,
+            437
+          ],
+          "explanation": "DO_LAND_START가 여러 개인 경우, LAND로 시작하는 경우, land start 뒤에 RTL이 오는 경우, 착륙 웨이포인트 뒤에 land start가 오는 경우 모두 실패해야 합니다. 마지막으로 WAYPOINT → DO_LAND_START → LAND 순서의 정상 패턴은 통과함을 확인합니다.",
+          "tourOrder": 5
+        },
+        {
+          "title": "이륙/착륙 요구 조건",
+          "lineRange": [
+            439,
+            486
+          ],
+          "explanation": "`MIS_TKO_LAND_REQ`를 0~4로 바꾸며 웨이포인트 하나뿐인 미션을 검사합니다. 0은 통과, 1·2·3(이륙/착륙/둘 다 필수)은 실패, 4(둘 다 있거나 둘 다 없음)는 둘 다 없으므로 통과합니다.",
+          "tourOrder": 5
+        }
+      ]
+    },
+    "src/modules/navigator/geofence_params.yaml": {
+      "overview": "Geofence 그룹 파라미터 정의로, `geofence.h`의 `DEFINE_PARAMETERS`가 바인딩하는 값들입니다. 위반 시 동작, 위치 소스, Home 기준 최대 거리, 선제적 예측 여부를 설정합니다. 투어 5단계의 지오펜스 동작을 사용자가 조정하는 설정 표면입니다.",
+      "sections": [
+        {
+          "title": "위반 시 동작 GF_ACTION",
+          "lineRange": [
+            1,
+            21
+          ],
+          "explanation": "위반 시 None/Warning/Hold/Return/Terminate/Land 중 하나를 수행하며 기본값은 Hold(2)입니다. 4(Terminate)는 비행 종료로 기체를 즉시 정지시키므로 설명에서 별도로 경고합니다.",
+          "tourOrder": 5
+        },
+        {
+          "title": "위치 소스 GF_SOURCE",
+          "lineRange": [
+            22,
+            35
+          ],
+          "explanation": "펜스 판정에 추정기의 전역 위치(GPOS)와 GPS 원시 위치 중 무엇을 쓸지 선택합니다. GPS를 선택하면 위치 추정기에 대한 의존성을 없앨 수 있습니다.",
+          "tourOrder": 5
+        },
+        {
+          "title": "Home 기준 최대 거리",
+          "lineRange": [
+            36,
+            59
+          ],
+          "explanation": "`GF_MAX_HOR_DIST`와 `GF_MAX_VER_DIST`는 Home으로부터의 최대 수평/수직 거리이며 0이면 비활성입니다. 다각형 펜스가 없어도 간단한 원통형 제한을 걸 수 있습니다.",
+          "tourOrder": 5
+        },
+        {
+          "title": "선제적 위반 예측 GF_PREDICT",
+          "lineRange": [
+            60,
+            70
+          ],
+          "explanation": "실험적 기능으로, 기체 운동을 예측해 회피 기동이 불가능해지기 전에 위반을 트리거하고 안전한 hold 지점으로 재경로합니다. 이 계산은 `GeofenceBreachAvoidance`가 담당하며, 설명에 flyaway 위험 경고가 포함되어 있습니다.",
+          "tourOrder": 5
+        }
+      ]
+    },
+    "src/modules/flight_mode_manager/FlightModeManager.hpp": {
+      "overview": "FlightModeManager 모듈의 클래스 선언부입니다. 이 모듈은 Navigator와 commander가 정한 비행 모드에 맞는 FlightTask를 골라 실행하고, 그 결과를 `trajectory_setpoint`로 발행해 멀티콥터 위치 제어기로 넘깁니다. 투어 6단계에서 다루는 \"모드 → 태스크 → setpoint\" 흐름의 중심이며, 빌드 시 생성되는 `FlightTasks_generated.hpp`(7단계)를 include해 태스크 인덱스와 메모리 저장소를 가져옵니다.",
+      "sections": [
+        {
+          "title": "의존 헤더와 uORB 토픽",
+          "lineRange": [
+            34,
+            60
+          ],
+          "explanation": "`FlightTask.hpp`와 함께 빌드 타임에 생성되는 `FlightTasks_generated.hpp`를 include하는 것이 핵심입니다. 이 생성 헤더가 `FlightTaskIndex` enum과 `TaskUnion`을 제공하므로 소스 트리에서 직접 찾을 수 없다는 점에 유의하세요. 나머지 include는 구독·발행할 uORB 토픽들(로컬 위치, 차량 명령, 착륙 감지 등)과 placement new를 위한 `<new>`입니다.",
+          "tourOrder": 6
+        },
+        {
+          "title": "FlightTaskError 열거형",
+          "lineRange": [
+            62,
+            66
+          ],
+          "explanation": "태스크 전환 결과를 나타내는 오류 코드입니다. 음수 값으로 실패 원인(존재하지 않는 태스크, 활성화 실패)을 구분하며, `switchTask()`의 반환형으로 쓰이고 `errorToString()`으로 사람이 읽을 수 있는 문자열로 변환됩니다.",
+          "tourOrder": 6
+        },
+        {
+          "title": "모듈 공개 인터페이스",
+          "lineRange": [
+            68,
+            89
+          ],
+          "explanation": "`ModuleBase`, `ModuleParams`, `px4::WorkItem`을 다중 상속합니다. 즉 PX4 모듈 생명주기(`task_spawn`, `custom_command`, `print_usage`)를 따르고, 파라미터를 갖으며, work queue에서 스케줄되는 작업 항목으로 실행됩니다. 별도 스레드 대신 work queue를 쓰기 때문에 콜백 기반으로 `Run()`이 호출됩니다.",
+          "tourOrder": 6
+        },
+        {
+          "title": "내부 동작 메서드",
+          "lineRange": [
+            90,
+            119
+          ],
+          "explanation": "`Run()`이 주기 루프이고, `start_flight_task()`가 현재 모드에 맞는 태스크를 결정하며, `generateTrajectorySetpoint()`가 활성 태스크를 갱신해 setpoint를 만듭니다. `switchTask()`는 enum과 int 두 가지 오버로드가 있습니다. `_initTask()`에는 `// generated` 주석이 붙어 있는데, 이 메서드의 구현이 `.em` 템플릿에서 생성되는 cpp 파일에 있기 때문입니다.",
+          "tourOrder": 6
+        },
+        {
+          "title": "TaskUnion 기반 정적 메모리",
+          "lineRange": [
+            121,
+            141
+          ],
+          "explanation": "모든 태스크 타입을 담는 `union`인 `_task_union` 하나만 두어, 가장 큰 태스크 크기만큼의 메모리로 어떤 태스크든 placement new로 생성할 수 있게 합니다. 임베디드 환경에서 동적 할당을 피하려는 설계입니다. `_current_task`는 현재 활성 태스크 포인터(기반 클래스 `FlightTask*`)와 인덱스를 함께 보관하고, `isAnyTaskActive()`는 이 포인터의 null 여부만 봅니다.",
+          "tourOrder": 6
+        },
+        {
+          "title": "구독·발행 객체와 파라미터",
+          "lineRange": [
+            143,
+            161
+          ],
+          "explanation": "`_vehicle_local_position_sub`만 `SubscriptionCallbackWorkItem`이라는 점이 중요합니다. 로컬 위치가 새로 발행될 때마다 이 WorkItem이 깨어나므로 FlightModeManager의 루프 주기는 추정기 출력에 묶입니다. 출력은 `trajectory_setpoint`, `vehicle_constraints`, `landing_gear` 세 토픽이며, 파라미터는 수동 위치 모드 종류를 정하는 `MPC_POS_MODE` 하나만 직접 보유합니다.",
+          "tourOrder": 6
+        }
+      ]
+    },
+    "src/modules/flight_mode_manager/tasks/FlightTask/FlightTask.hpp": {
+      "overview": "모든 비행 태스크(Auto, ManualAcceleration, Orbit 등)의 추상 기반 클래스 선언입니다. 태스크의 생명주기(`activate` → `updateInitialize` → `update`)와 출력 인터페이스(`getTrajectorySetpoint`, `getConstraints`, `getGear`)를 정의하고, 하위 클래스가 공유하는 차량 상태와 setpoint 멤버를 protected로 제공합니다. 투어 6단계에서 FlightModeManager가 이 인터페이스만으로 모든 태스크를 다루는 방식을 설명합니다.",
+      "sections": [
+        {
+          "title": "파일 설명과 include",
+          "lineRange": [
+            34,
+            56
+          ],
+          "explanation": "Orbit, Follow Me 같은 고급 비행 태스크를 위한 추상 기반 클래스라는 설명이 붙어 있습니다. include 목록을 보면 태스크가 직접 구독하는 토픽(로컬 위치, 홈 위치, 위치 setpoint)과 출력 타입(`trajectory_setpoint`, `vehicle_constraints`, `landing_gear`)이 무엇인지 알 수 있습니다.",
+          "tourOrder": 6
+        },
+        {
+          "title": "생명주기 가상 메서드",
+          "lineRange": [
+            58,
+            103
+          ],
+          "explanation": "생성자는 setpoint를 NaN으로 초기화하고 constraint를 빈 값으로 둡니다. `activate()`는 태스크 전환 시 한 번 호출되며 이전 태스크의 마지막 setpoint를 받아 부드러운 전환에 사용합니다. `applyCommandParameters()`는 기본적으로 `false`를 반환해 \"처리하지 않음\"을 뜻하고, Orbit처럼 명령 파라미터를 받는 태스크만 오버라이드합니다. `updateInitialize()`는 매 주기 입력을 갱신하고 `update()`는 실제 setpoint를 계산합니다.",
+          "tourOrder": 6
+        },
+        {
+          "title": "출력 접근자와 기본값 상수",
+          "lineRange": [
+            105,
+            155
+          ],
+          "explanation": "`getTrajectorySetpoint()`가 위치 제어기로 전달될 최종 출력입니다. `empty_trajectory_setpoint` 등 static 상수는 \"모두 NaN = 제어하지 않음\"이라는 PX4의 setpoint 규약을 표현합니다. `updateVelocityControllerFeedback()`은 속도 제어기의 실제 입출력을 태스크에 되돌려주는 피드백 경로이고, `overrideCruiseSpeed()`는 기본 구현이 비어 있어 필요한 태스크만 재정의합니다.",
+          "tourOrder": 6
+        },
+        {
+          "title": "EKF 리셋 처리 훅",
+          "lineRange": [
+            157,
+            187
+          ],
+          "explanation": "하위 클래스가 쓸 구독 객체와 헬퍼 함수들입니다. 특히 `_checkEkfResetCounters()`와 6개의 `_ekfResetHandler*` 가상 함수는 추정기(EKF)가 위치·속도·heading을 점프시켰을 때 태스크가 내부 상태를 보정할 수 있도록 하는 훅입니다. 기본 구현은 모두 비어 있어 필요한 태스크만 오버라이드합니다.",
+          "tourOrder": 6
+        },
+        {
+          "title": "시간과 차량 상태 멤버",
+          "lineRange": [
+            189,
+            210
+          ],
+          "explanation": "`_timeout`(0.5초)은 데이터가 오래되었는지 판단하는 기준이며 `_deltatime` 계산 상한으로도 쓰입니다. `_position`, `_velocity`, `_yaw`, `_dist_to_ground` 등은 `updateInitialize()`에서 매 주기 채워지는 현재 차량 상태로, 하위 태스크는 이 값을 읽어 setpoint를 계산합니다.",
+          "tourOrder": 6
+        },
+        {
+          "title": "setpoint 규약과 파라미터",
+          "lineRange": [
+            212,
+            252
+          ],
+          "explanation": "주석이 setpoint 우선순위 규칙을 명확히 설명합니다. NaN인 축은 제어하지 않으며, 위치·속도·가속도·추력 순으로 제어되지만 위치와 속도를 함께 주면 속도와 가속도는 feedforward로 쓰입니다. `_jerk_setpoint`는 실행되지 않는 내부 상태입니다. 마지막의 `DEFINE_PARAMETERS_CUSTOM_PARENT`로 수평·수직 최대 속도 파라미터를 모든 태스크가 공유합니다.",
+          "tourOrder": 6
+        }
+      ]
+    },
+    "src/modules/flight_mode_manager/tasks/FlightTask/FlightTask.cpp": {
+      "overview": "FlightTask 기반 클래스의 공통 구현입니다. 태스크 활성화 시 초기화, 매 주기 입력 갱신(로컬 위치, 위치 setpoint 피드백, 지면 거리), EKF 리셋 감지, setpoint를 uORB 메시지로 묶는 작업, 기본 이륙 판정 로직을 담고 있습니다. 투어 6단계에서 모든 태스크가 공유하는 공통 뼈대로 소개됩니다.",
+      "sections": [
+        {
+          "title": "정적 상수 정의",
+          "lineRange": [
+            1,
+            8
+          ],
+          "explanation": "헤더에 선언된 static 상수의 실제 값을 정의합니다. 빈 trajectory setpoint는 타임스탬프 0에 모든 벡터와 yaw가 NaN이며, 기본 landing gear 상태는 `GEAR_KEEP`(현 상태 유지)입니다. `constexpr` static 멤버 `_timeout`을 cpp에서 다시 정의하는 것은 C++17 이전 ODR 사용을 위한 관용구입니다.",
+          "tourOrder": 6
+        },
+        {
+          "title": "activate와 reActivate",
+          "lineRange": [
+            10,
+            36
+          ],
+          "explanation": "`activate()`는 setpoint와 constraint를 초기화하고, EKF 리셋 카운터를 현재 값으로 맞추고, 활성화 시각을 기록합니다. `reActivate()`는 지상에서 태스크를 다시 시작할 때 수직 속도 setpoint만 보존하는데, 스틱으로 계속 하강을 명령해 착륙 감지가 안정적으로 동작하도록 하기 위함입니다. `initEkfResetCounters()`는 이후 리셋 이벤트 감지의 기준점을 만듭니다.",
+          "tourOrder": 6
+        },
+        {
+          "title": "주기 갱신 진입점",
+          "lineRange": [
+            38,
+            57
+          ],
+          "explanation": "`updateInitialize()`는 경과 시간 `_deltatime`을 계산하되 `_timeout`으로 상한을 두어, 긴 공백 뒤 첫 주기에 큰 dt가 들어가는 것을 막습니다. 이어 구독을 갱신하고 차량 상태를 평가합니다. 기반 `update()`는 EKF 리셋 확인만 하고 실제 setpoint 계산은 하위 클래스에 맡깁니다.",
+          "tourOrder": 6
+        },
+        {
+          "title": "EKF 리셋 카운터 확인",
+          "lineRange": [
+            59,
+            93
+          ],
+          "explanation": "로컬 위치 메시지의 각 reset counter가 저장된 값과 다르면 해당 `_ekfResetHandler*`를 delta 값과 함께 호출하고 카운터를 갱신합니다. 추정기가 위치를 순간 이동시켜도 태스크의 setpoint가 갑자기 튀지 않도록 하는 장치입니다. 지면 거리(hagl) 리셋 시에는 `_dist_to_bottom`도 NaN으로 무효화합니다.",
+          "tourOrder": 6
+        },
+        {
+          "title": "setpoint 직렬화와 초기화",
+          "lineRange": [
+            95,
+            119
+          ],
+          "explanation": "`getTrajectorySetpoint()`는 내부 matrix 벡터들을 `trajectory_setpoint_s` 메시지 배열로 복사하고 현재 타임스탬프를 찍습니다. `_resetSetpoints()`는 모든 setpoint를 NaN으로 만들어 \"아무것도 제어하지 않는\" 상태로 되돌립니다.",
+          "tourOrder": 6
+        },
+        {
+          "title": "차량 상태 평가",
+          "lineRange": [
+            121,
+            204
+          ],
+          "explanation": "로컬 위치가 `_timeout` 이내에 수신된 경우에만 사용하며, 각 축은 `xy_valid`, `z_valid` 등 유효 플래그가 있을 때만 채워지고 그 외에는 NaN으로 남습니다. 전역 기준점(ref_lat/lon)이 바뀌면 `MapProjection`을 재초기화해 위경도-로컬 변환을 준비합니다. `_evaluateVehicleLocalPositionSetpoint()`는 위치 제어기의 실제 속도·가속도 출력을 피드백으로 읽어, 위치 고정이 풀릴 때 속도 setpoint를 매끄럽게 초기화하는 데 씁니다.",
+          "tourOrder": 6
+        },
+        {
+          "title": "지면 거리와 기본 constraint",
+          "lineRange": [
+            206,
+            226
+          ],
+          "explanation": "지면 고도는 거리 센서 값 → 홈 위치 기준 고도 → 로컬 z 순서로 사용 가능한 것을 택하는 폴백 체인으로 계산됩니다. `_setDefaultConstraints()`는 상승·하강 속도 한계를 파라미터 값으로 설정하고 `want_takeoff`를 false로 초기화합니다.",
+          "tourOrder": 6
+        },
+        {
+          "title": "이륙 판정 로직",
+          "lineRange": [
+            228,
+            253
+          ],
+          "explanation": "위치 setpoint가 현재 고도보다 최소 고도(기본 0.2m, 또는 추정기가 요구하는 `hagl_min` + 0.05m) 이상 위에 있거나, 수직 속도 setpoint가 -0.3m/s보다 작을 때(NED에서 위쪽) 이륙을 원한다고 판단합니다. 이 결과는 `vehicle_constraints.want_takeoff`로 전달되어 위치 제어 모듈의 이륙 상태 머신에 쓰입니다.",
+          "tourOrder": 6
+        }
+      ]
+    },
+    "src/modules/flight_mode_manager/generate_flight_tasks.py": {
+      "overview": "빌드 시 CMake가 호출하는 짧은 코드 생성 스크립트입니다. 태스크 이름 목록을 받아 EmPy(`em`) 템플릿을 렌더링해 `FlightTasks_generated.hpp/.cpp`를 만듭니다. 투어 7단계에서 설명하는 \"태스크 목록 → 생성된 디스패치 코드\" 파이프라인의 실행기 역할입니다.",
+      "sections": [
+        {
+          "title": "인자 파싱",
+          "lineRange": [
+            1,
+            14
+          ],
+          "explanation": "`-t`로 생성할 태스크 목록, `-i`로 템플릿 입력 디렉터리, `-o`로 출력 디렉터리, `-f`로 생성할 파일 이름들을 받습니다. help 문자열에서 `-i`가 \"Output directory\", `-o`가 \"Input directory\"로 서로 뒤바뀌어 적혀 있는데, 실제 동작은 `dest` 이름(`directory_in`, `directory_out`)이 맞습니다.",
+          "tourOrder": 7
+        },
+        {
+          "title": "템플릿 렌더링 루프",
+          "lineRange": [
+            16,
+            25
+          ],
+          "explanation": "생성할 각 파일에 대해 `<입력 디렉터리>/<파일명>.em` 템플릿을 읽어 출력 디렉터리에 씁니다. 템플릿에 전달하는 전역 변수는 `tasks` 하나뿐입니다. 주석대로 `em_globals` 딕셔너리를 루프마다 새로 만드는데, 같은 딕셔너리를 재사용하면 EmPy 인터프리터가 globals 충돌 오류를 내기 때문입니다.",
+          "tourOrder": 7
+        }
+      ]
+    },
+    "src/modules/flight_mode_manager/Templates/FlightTasks_generated.hpp.em": {
+      "overview": "`FlightTasks_generated.hpp`를 만들어내는 EmPy 템플릿입니다. 빌드 구성에 포함된 태스크 목록을 순회해 각 태스크 헤더를 include하고, `FlightTaskIndex` enum과 모든 태스크 객체를 겹쳐 담는 `TaskUnion`을 생성합니다. 투어 7단계의 핵심으로, FlightModeManager.hpp가 이 생성 결과에 의존합니다.",
+      "sections": [
+        {
+          "title": "라이선스와 파일 주석",
+          "lineRange": [
+            1,
+            40
+          ],
+          "explanation": "일반 라이선스 헤더입니다. EmPy에서 `@`는 지시어 문자이므로 Doxygen 태그와 이메일 주소의 `@`를 `@@`로 이스케이프한 점에 주목하세요. 생성된 파일에서는 단일 `@`로 출력됩니다.",
+          "tourOrder": 7
+        },
+        {
+          "title": "태스크 헤더 include 생성",
+          "lineRange": [
+            42,
+            50
+          ],
+          "explanation": "`@[for task in tasks]@` 루프로 각 태스크마다 `#include \"FlightTask<이름>.hpp\"` 줄을 만듭니다. 즉 태스크 클래스와 헤더 이름이 `FlightTask` + 태스크 이름이라는 명명 규칙을 강제합니다. 줄 끝의 `@`는 지시어 뒤의 줄바꿈이 출력에 남지 않게 합니다.",
+          "tourOrder": 7
+        },
+        {
+          "title": "FlightTaskIndex 열거형",
+          "lineRange": [
+            52,
+            62
+          ],
+          "explanation": "`None = -1`로 시작해 태스크 이름이 순서대로 enum 값이 되고, 마지막 `Count`가 전체 태스크 개수가 됩니다. 따라서 enum 값의 순서는 CMakeLists.txt의 `flight_tasks_all` 목록 순서와 같습니다.",
+          "tourOrder": 7
+        },
+        {
+          "title": "TaskUnion 생성",
+          "lineRange": [
+            64,
+            74
+          ],
+          "explanation": "모든 태스크 객체를 멤버로 갖는 `union`을 만듭니다. 멤버가 non-trivial 생성자·소멸자를 가지므로 union 자체에 빈 생성자와 소멸자를 명시해야 컴파일됩니다. 실제 객체 생성과 소멸은 FlightModeManager의 `_initTask()`가 placement new와 명시적 소멸자 호출로 직접 관리합니다.",
+          "tourOrder": 7
+        }
+      ]
+    },
+    "src/modules/flight_mode_manager/Templates/FlightTasks_generated.cpp.em": {
+      "overview": "`FlightModeManager::_initTask()` 구현을 생성하는 EmPy 템플릿입니다. 태스크 인덱스에 따라 `TaskUnion`의 해당 멤버 위치에 태스크 객체를 placement new로 생성하는 switch 문을 만들어 냅니다. 투어 7단계에서 런타임 태스크 전환이 동적 할당 없이 이뤄지는 원리를 보여줍니다.",
+      "sections": [
+        {
+          "title": "라이선스와 include",
+          "lineRange": [
+            1,
+            43
+          ],
+          "explanation": "라이선스 헤더와 파일 설명(`@@`로 이스케이프된 Doxygen 태그) 뒤에 `FlightModeManager.hpp`와 생성 헤더를 include합니다. 이 cpp는 FlightModeManager 클래스의 멤버 함수를 정의하므로 모듈 소스로 함께 컴파일됩니다.",
+          "tourOrder": 7
+        },
+        {
+          "title": "기존 태스크 정리",
+          "lineRange": [
+            45,
+            53
+          ],
+          "explanation": "새 태스크를 만들기 전에 현재 태스크가 있으면 소멸자를 명시적으로 호출(`->~FlightTask()`)하고 포인터와 인덱스를 초기화합니다. placement new로 만든 객체는 `delete`할 수 없으므로 이 방식이 필수이며, 기반 클래스의 소멸자가 virtual이기 때문에 실제 하위 타입의 소멸자가 실행됩니다.",
+          "tourOrder": 7
+        },
+        {
+          "title": "태스크 생성 switch",
+          "lineRange": [
+            55,
+            77
+          ],
+          "explanation": "`None`이면 아무것도 생성하지 않고, 각 태스크에 대해 `new (&_task_union.<이름>) FlightTask<이름>()`으로 union 메모리 위에 객체를 생성합니다. 알 수 없는 인덱스는 1을 반환해 실패를 알리고, 성공 시 인덱스를 기록한 뒤 0을 반환합니다. 태스크 목록이 바뀌어도 이 파일을 손으로 고칠 필요가 없다는 점이 코드 생성의 이점입니다.",
+          "tourOrder": 7
+        }
+      ]
+    },
+    "src/modules/flight_mode_manager/CMakeLists.txt": {
+      "overview": "flight_mode_manager 모듈의 빌드 정의입니다. 포함할 비행 태스크 목록을 정하고, Python 스크립트로 태스크 디스패치 코드를 생성하는 커스텀 명령을 등록하며, 모듈과 각 태스크 라이브러리를 링크합니다. 투어 7단계에서 코드 생성 파이프라인의 출발점으로 다룹니다.",
+      "sections": [
+        {
+          "title": "라이선스 헤더",
+          "lineRange": [
+            1,
+            33
+          ],
+          "explanation": "PX4 표준 BSD 라이선스 주석입니다."
+        },
+        {
+          "title": "태스크 목록 구성",
+          "lineRange": [
+            35,
+            59
+          ],
+          "explanation": "`flight_tasks_all`에 기본 태스크(Auto, Descend, Failsafe, ManualAcceleration 등)를 넣고, 플래시 용량이 제한된 빌드(`px4_constrained_flash_build`)가 아닐 때만 AutoFollowTarget과 Orbit을 추가합니다. 이 목록이 곧 생성되는 enum과 union의 내용이므로, 작은 보드에서는 Orbit 태스크 자체가 컴파일되지 않습니다.",
+          "tourOrder": 7
+        },
+        {
+          "title": "코드 생성 커스텀 명령",
+          "lineRange": [
+            61,
+            90
+          ],
+          "explanation": "생성할 두 파일과 Python 인자를 정의하고 `add_custom_command`로 `generate_flight_tasks.py`를 실행합니다. 출력은 빌드 디렉터리(`CMAKE_CURRENT_BINARY_DIR`)에 생기고, `.em` 템플릿을 `DEPENDS`로 지정해 템플릿 변경 시 재생성됩니다. `flighttasks_generated` 타깃을 `prebuild_targets`에 붙여 다른 소스보다 먼저 생성되도록 보장합니다.",
+          "tourOrder": 7
+        },
+        {
+          "title": "모듈 등록과 태스크 링크",
+          "lineRange": [
+            92,
+            121
+          ],
+          "explanation": "`tasks` 하위 디렉터리를 추가해 각 태스크 라이브러리를 정의하고, `px4_add_module`로 모듈을 등록합니다. 빌드 디렉터리를 `INCLUDES`에 넣어야 생성된 헤더를 찾을 수 있습니다. 마지막 `foreach`는 목록의 각 태스크에 대해 `FlightTask<이름>` 라이브러리를 링크하므로, 태스크 라이브러리 이름도 같은 명명 규칙을 따라야 합니다.",
+          "tourOrder": 7
+        }
+      ]
+    },
+    "src/modules/flight_mode_manager/tasks/Auto/FlightTaskAuto.cpp": {
+      "overview": "미션, RTL, 이륙·착륙 등 자동 모드에서 쓰이는 FlightTaskAuto의 구현입니다. Navigator가 발행하는 `position_setpoint_triplet`(이전/현재/다음 웨이포인트)을 로컬 좌표로 변환하고, `PositionSmoothing`으로 jerk 제한이 걸린 부드러운 궤적을 생성하며, heading과 착륙 시 RC 보조 입력까지 처리합니다. 투어 8단계에서 Navigator의 미션 아이템이 실제 궤적 setpoint로 바뀌는 지점으로 소개됩니다.",
+      "sections": [
+        {
+          "title": "activate와 reActivate",
+          "lineRange": [
+            37,
+            87
+          ],
+          "explanation": "활성화 시 setpoint를 현재 상태로 맞추고, 이전 태스크의 마지막 setpoint에서 유한하지 않은 성분은 현재 위치·속도·가속도로 채워 `_position_smoothing`을 초기화합니다. 덕분에 태스크가 바뀌어도 궤적이 끊기지 않습니다. `reActivate()`는 지상에서 재시작할 때 하강 속도 0.7m/s를 주어 착륙 감지가 계속 진행되게 합니다.",
+          "tourOrder": 8
+        },
+        {
+          "title": "입력 갱신과 메인 update",
+          "lineRange": [
+            89,
+            205
+          ],
+          "explanation": "`updateInitialize()`는 전역 기준점과 triplet이 유효하고 위치·속도가 유한해야만 성공합니다. `update()`는 웨이포인트 타입(idle, land, velocity, loiter, takeoff, position)별로 목표를 정한 뒤 이전·현재·다음 웨이포인트를 `generateSetpoints()`에 넘겨 smoothing된 jerk·가속도·속도·위치를 얻습니다. idle에서는 아래 방향 큰 가속도로 추력을 없애고, yaw 정렬 대기나 비상 제동 중에는 속도 0을 강제합니다.",
+          "tourOrder": 8
+        },
+        {
+          "title": "cruise 속도와 RC yaw 보조",
+          "lineRange": [
+            207,
+            222
+          ],
+          "explanation": "`overrideCruiseSpeed()`는 명령으로 받은 순항 속도를 시각과 함께 저장해, 이후 triplet의 속도와 어느 것이 더 최신인지 비교할 수 있게 합니다. `rcHelpModifyYaw()`는 weather vane이 꺼져 있거나 yaw 스틱이 데드존 밖일 때만 스틱으로 yaw를 조정하고, yaw 정렬 대기가 하강을 막지 않도록 `_yaw_sp_aligned`를 강제로 true로 둡니다.",
+          "tourOrder": 8
+        },
+        {
+          "title": "착륙 setpoint 준비",
+          "lineRange": [
+            224,
+            306
+          ],
+          "explanation": "지면 거리에 따라 `MPC_LAND_ALT1/ALT2` 사이에서 하강 속도를 보간하고, 거리 센서가 `ALT3` 이하를 보이면 crawl 속도로 줄입니다. `MPC_LAND_RC_HELP`가 켜져 있으면 스로틀로 하강 속도를, 롤·피치로 수평 위치를 `StickAccelerationXY`를 통해 조정할 수 있습니다. 이때 `MPC_LAND_RADIUS` 원 안에서 제때 멈출 수 있는 최대 속도를 계산해 착륙 지점에서 너무 멀어지지 않게 막습니다. z 위치는 NaN으로 두어 수직 방향은 속도로만 제어합니다.",
+          "tourOrder": 8
+        },
+        {
+          "title": "yaw smoothing",
+          "lineRange": [
+            308,
+            335
+          ],
+          "explanation": "목표 yaw를 `_heading_smoothing`으로 최대 yaw rate·가속도 제한 하에 부드럽게 만들고, 평활 전후 차이가 `MIS_YAW_ERR` 이내이며 yaw rate가 포화되지 않았을 때 정렬 완료(`_yaw_sp_aligned`)로 판단합니다. 이 플래그는 \"yaw 먼저 정렬 후 이동\" 모드에서 이동 시작 조건으로 쓰입니다.",
+          "tourOrder": 8
+        },
+        {
+          "title": "triplet 평가와 좌표 변환",
+          "lineRange": [
+            337,
+            485
+          ],
+          "explanation": "triplet이 무효하면 현재 위치에서 loiter합니다. 유효하면 순항 속도를 정하고, 위경도를 `_reference_position.project()`로 로컬 xy로, 고도를 기준 고도와의 차로 z로 변환합니다. 위경도가 없으면 현재 xy를 잠가 사용합니다. 1mm 이내로 목표가 같으면 갱신을 건너뛰는 부분은 주석에서 스스로 \"hack\"이라 밝히고 있습니다. 끝부분은 weather vane 활성 여부와 yaw 추정 품질에 따라 yaw setpoint를 결정합니다.",
+          "tourOrder": 8
+        },
+        {
+          "title": "heading 결정 헬퍼",
+          "lineRange": [
+            487,
+            602
+          ],
+          "explanation": "`_set_heading_from_mode()`는 `MPC_YAW_MODE`에 따라 웨이포인트·홈 방향 등으로 향할 벡터를 만들고, 수락 반경 밖일 때만 heading을 갱신해 목표 근처에서 과도한 회전을 막습니다. `_evaluateGlobalReference()`는 EKF 기준점 타임스탬프가 바뀌었을 때만 투영을 재초기화하며, 전역 위치가 없으면 0 기준을 씁니다. `_compute_heading_from_2D_vector()`는 정규화한 벡터에서 `acos`와 부호로 heading을 계산합니다.",
+          "tourOrder": 8
+        },
+        {
+          "title": "EKF 리셋 핸들러",
+          "lineRange": [
+            604,
+            633
+          ],
+          "explanation": "기반 클래스의 훅을 오버라이드해, 추정기 리셋이 일어나면 smoothing 내부 상태를 새 위치·속도로 강제 설정합니다. heading 리셋 시에는 이전 yaw setpoint와 평활 heading에 delta를 더해 회전 점프를 상쇄합니다.",
+          "tourOrder": 8
+        },
+        {
+          "title": "비상 제동과 궤적 constraint",
+          "lineRange": [
+            635,
+            742
+          ],
+          "explanation": "smoothing된 속도가 한계의 1.3배를 넘으면 비상 제동을 켜고 완전히 멈추면 끕니다. 제동 중에는 1g 가속도·jerk를 허용하고 위치 제어기 속도 한계도 일시적으로 넓힙니다. 평소에는 상승·하강에 따라 다른 속도·가속도 한계를 쓰며, 이륙 초기에는 `MPC_TKO_SPEED`와 ramp 시간으로 가속도를 제한하고 고도 setpoint가 지면 아래로 내려가지 않도록 현재 고도로 고정합니다. 마지막에 위치 제어기 constraint를 1.2배 늘려 고도 보정 여유를 줍니다.",
+          "tourOrder": 8
+        },
+        {
+          "title": "랜딩기어와 파라미터 갱신",
+          "lineRange": [
+            744,
+            756
+          ],
+          "explanation": "지면 거리 2m 초과 시 랜딩기어를 올릴 수 있다고 판단합니다. `updateParams()`는 `MPC_LAND_ALT1`이 항상 `ALT2` 이상이 되도록 보정해 착륙 속도 보간이 뒤집히지 않게 합니다.",
+          "tourOrder": 8
+        }
+      ]
+    },
+    "src/modules/flight_mode_manager/tasks/ManualAcceleration/FlightTaskManualAcceleration.cpp": {
+      "overview": "기본 Position 모드에 해당하는 수동 비행 태스크로, 수평 스틱 입력을 가속도 명령으로 해석합니다. 수직축은 상위 클래스 `FlightTaskManualAltitudeSmoothVel`에 맡기고, 수평축은 `StickAccelerationXY` 유틸리티로 setpoint를 생성합니다. 투어 8단계에서 수동 비행 태스크의 대표 예로 다룹니다.",
+      "sections": [
+        {
+          "title": "activate",
+          "lineRange": [
+            34,
+            58
+          ],
+          "explanation": "상위 클래스를 먼저 활성화한 뒤 수평 위치 고정을 해제하고, 이전 태스크의 속도 setpoint가 유한하면 그것으로, 아니면 현재 추정 속도로 `StickAccelerationXY`를 초기화합니다. 가속도도 이어받아 모드 전환 시 setpoint가 튀지 않도록 합니다.",
+          "tourOrder": 8
+        },
+        {
+          "title": "update: hagl 기반 속도 제한",
+          "lineRange": [
+            60,
+            82
+          ],
+          "explanation": "추정기가 알려주는 최대 지면 고도(`hagl_max_xy`, 예: 광류 센서 한계)에 가까워질수록 수평 속도 한계를 최소 2m/s까지 보간해 줄입니다. 비율이 0.8 이하이면 추정기의 `vxy_max`만 적용합니다. 센서 유효 범위를 벗어나 위치 추정이 흔들리는 것을 막기 위한 조치입니다.",
+          "tourOrder": 8
+        },
+        {
+          "title": "update: setpoint 생성과 weather vane",
+          "lineRange": [
+            84,
+            104
+          ],
+          "explanation": "스틱의 롤·피치 입력을 `StickAccelerationXY`에 넘겨 수평 위치·속도·가속도 setpoint를 받고, 이륙 판정을 갱신합니다. weather vane이 활성화되면 yaw setpoint를 NaN으로 두고, 위치가 고정되어 정지 상태일 때만 바람 방향 yaw rate를 더합니다.",
+          "tourOrder": 8
+        },
+        {
+          "title": "EKF 리셋 처리",
+          "lineRange": [
+            106,
+            114
+          ],
+          "explanation": "수평 위치 리셋 시 고정된 위치 setpoint에 delta를 더해 같은 물리적 지점을 유지하고, 수평 속도 리셋 시 속도 setpoint를 현재 추정 속도로 다시 맞춥니다.",
+          "tourOrder": 8
+        }
+      ]
+    },
+    "src/modules/flight_mode_manager/tasks/Utility/StickAccelerationXY.cpp": {
+      "overview": "수평 스틱 입력을 가속도 → 속도 → 위치 setpoint로 변환하는 재사용 가능한 유틸리티입니다. 가상의 drag 모델로 최대 속도를 제한하고 스틱을 놓으면 자연스럽게 제동하며, jerk·tilt 제한과 정지 시 위치 고정을 처리합니다. ManualAcceleration 태스크와 FlightTaskAuto의 착륙 RC 보조(투어 8단계)에서 함께 쓰입니다.",
+      "sections": [
+        {
+          "title": "생성자와 리셋 헬퍼",
+          "lineRange": [
+            34,
+            85
+          ],
+          "explanation": "생성자는 제동 부스트 필터와 속도 한계 slew rate를 초기화합니다. 리셋 함수들은 위치(NaN = 고정 해제), 속도, 가속도를 외부에서 설정하며, 유한한 값만 받아들입니다. `setVelocityConstraint()`는 더 작은 값만 수용하므로 한 주기 안에 여러 곳에서 호출되어도 가장 엄격한 제한이 적용됩니다.",
+          "tourOrder": 8
+        },
+        {
+          "title": "generateSetpoints: 스틱 → 가속도",
+          "lineRange": [
+            87,
+            119
+          ],
+          "explanation": "먼저 속도 한계를 slew rate로 완만히 바꾸고 다음 주기를 위해 기본값으로 되돌립니다. 최대 가속도는 속도 한계에 비례해 줄이고, drag로 평균 가속도가 절반이 되므로 2배로 키웁니다. 스틱은 단위 원 안으로 제한하고 옆·뒤 방향 속도 파라미터로 스케일한 뒤 heading 프레임으로 회전해 가속도 setpoint가 됩니다. 충돌 방지가 활성화되어 있으면 여기서 setpoint를 수정합니다.",
+          "tourOrder": 8
+        },
+        {
+          "title": "generateSetpoints: drag와 적분",
+          "lineRange": [
+            121,
+            152
+          ],
+          "explanation": "drag를 빼서 속도가 최대값에 수렴하게 하되, drag가 속도의 부호를 뒤집어 0 근처에서 진동하는 것을 막기 위해 조건에 따라 속도와 drag를 0으로 만듭니다. jerk·tilt 제한을 적용한 가속도를 적분해 속도를 얻고 위치 고정 로직을 실행합니다. `getSetpoints()`는 3D 벡터의 xy 성분에만 결과를 씁니다.",
+          "tourOrder": 8
+        },
+        {
+          "title": "jerk 제한",
+          "lineRange": [
+            154,
+            166
+          ],
+          "explanation": "가속도 변화 방향의 각 성분 비율로 축별 jerk 한계를 나눠 slew rate에 적용합니다. 이렇게 하면 x, y가 동시에 목표에 도달해 대각선 움직임이 휘지 않는 \"동기화된\" 동작이 됩니다.",
+          "tourOrder": 8
+        },
+        {
+          "title": "drag 계산",
+          "lineRange": [
+            168,
+            191
+          ],
+          "explanation": "스틱을 놓으면 저역통과 필터로 drag 계수를 최대 2배 이상 부스트해 빠르게 제동합니다. 1m/s 이하에서는 `sqrt_linear`로 drag를 키워 정지 시간을 줄이되, 제동 중에만 필터 상태로 블렌딩해 불연속을 피합니다.",
+          "tourOrder": 8
+        },
+        {
+          "title": "tilt 제한과 위치 고정",
+          "lineRange": [
+            193,
+            227
+          ],
+          "explanation": "`takeoff_status`의 tilt 한계로 최대 수평 가속도(`tan(tilt) * g`)를 구해 넘으면 크기를 줄입니다. 이륙 중에는 이 한계가 더 작습니다. `lockPosition()`은 속도가 0이 되면 현재 위치를 고정하고, 다시 움직이면 고정을 풀면서 속도 제어기 피드백으로 속도를 초기화해 남은 위치 오차로 인한 속도 점프를 막습니다.",
+          "tourOrder": 8
+        }
+      ]
+    },
+    "src/modules/flight_mode_manager/tasks/Orbit/FlightTaskOrbit.cpp": {
+      "overview": "MAVLink `DO_ORBIT` 명령으로 시작되는 원 궤도 비행 태스크입니다. 명령 파라미터로 반경·속도·중심·고도·yaw 동작을 받고, 원 위로 수직 접근한 뒤 접선 속도와 구심 가속도 feedforward로 원을 돌며, 스틱으로 반경과 속도를 실시간 조정할 수 있습니다. 투어 8단계에서 명령 기반 고급 태스크의 예로 다루며, 파라미터는 `flight_task_orbit_params.yaml`에 정의되어 있습니다.",
+      "sections": [
+        {
+          "title": "생성자와 명령 파라미터 적용",
+          "lineRange": [
+            34,
+            133
+          ],
+          "explanation": "생성자는 스틱 입력이 필수가 아니라고 표시합니다. `applyCommandParameters()`는 `VEHICLE_CMD_DO_ORBIT`만 처리하며, MAVLink 규약대로 param1의 부호를 회전 방향으로 해석합니다. 반경이 허용 범위를 벗어나면 경고 로그와 이벤트를 보내고 실패를 표시합니다. param5~7의 중심 좌표와 고도는 지도 투영이 초기화된 경우에만 로컬 좌표로 변환됩니다. 새 파라미터로 원 밖에 놓이면 다시 원 접근 단계로 전환합니다.",
+          "tourOrder": 8
+        },
+        {
+          "title": "텔레메트리 발행",
+          "lineRange": [
+            135,
+            157
+          ],
+          "explanation": "현재 궤도 정보를 `orbit_status`로 발행해 지상국 UI가 표시할 수 있게 합니다. 반경에 회전 방향 부호를 붙이고 중심을 다시 위경도로 역투영합니다. 스틱으로 고도를 바꾸는 중에는 z setpoint가 NaN이므로 현재 고도를 대신 씁니다.",
+          "tourOrder": 8
+        },
+        {
+          "title": "파라미터 정제",
+          "lineRange": [
+            159,
+            172
+          ],
+          "explanation": "반경을 최소값과 `MC_ORBIT_RAD_MAX` 사이로, 속도를 최대 수평 속도로 제한합니다. 구심 가속도 v²/r이 한계를 넘으면 반경 대신 속도를 줄이는데, 주석대로 작은 반경과 낮은 속도 조합이 더 안전하기 때문입니다.",
+          "tourOrder": 8
+        },
+        {
+          "title": "activate",
+          "lineRange": [
+            174,
+            208
+          ],
+          "explanation": "상위 수동 고도 태스크를 활성화하고 현재 위치를 중심으로 최소 반경, 1m/s로 초기화합니다. 이전 setpoint의 무효 성분을 현재 상태로 채워 smoothing을 리셋하고 원 접근 단계로 시작합니다. FlightTaskAuto와 달리 가속도 추정이 없을 때는 0을 씁니다.",
+          "tourOrder": 8
+        },
+        {
+          "title": "update 흐름",
+          "lineRange": [
+            210,
+            254
+          ],
+          "explanation": "원 위에 도달하면 접근 단계를 끝내고 속도 slew와 고도 smoothing을 리셋합니다. 접근 중에는 원 위 최근접점으로 가는 궤적을, 궤도 중에는 상위 클래스로 고도를 갱신한 뒤 원 궤도 xy와 yaw setpoint를 만듭니다. 이후 heading smoothing을 적용하지만, 궤도 중에는 이미 계산된 yawspeed feedforward를 덮어쓰지 않습니다.",
+          "tourOrder": 8
+        },
+        {
+          "title": "궤적 경계와 원 위 판정",
+          "lineRange": [
+            256,
+            286
+          ],
+          "explanation": "접근 단계에서 쓰는 `PositionSmoothing`의 오차·수락 반경·속도·가속도·jerk 한계를 파라미터로 설정하고, 상승·하강에 따라 다른 수직 한계를 적용합니다. `_is_position_on_circle()`은 중심까지 거리와 반경의 차, 그리고 고도 차가 각각 수락 범위 안인지 확인합니다.",
+          "tourOrder": 8
+        },
+        {
+          "title": "스틱으로 반경·속도 조정",
+          "lineRange": [
+            288,
+            313
+          ],
+          "explanation": "yaw 동작이 \"원의 접선 방향으로 앞쪽 유지\"일 때는 롤이 반경, 피치가 속도를 바꾸고 회전 방향 부호를 반영합니다. 그 외 모드에서는 피치가 반경, 롤이 속도를 조정합니다. 변경 후 `_sanitizeParams()`로 다시 안전 범위에 맞춥니다.",
+          "tourOrder": 8
+        },
+        {
+          "title": "원 접근과 원 궤도 setpoint",
+          "lineRange": [
+            315,
+            356
+          ],
+          "explanation": "접근 단계에서는 원 위 최근접점을 목표로 smoothing 궤적을 만들고 기체가 중심을 향하게 합니다. 궤도 단계에서는 중심→기체 벡터를 90도 돌린 접선 방향에 slew된 속도를 곱하고, 반경 오차에 비례한 반지름 방향 보정을 더합니다. 위치 xy는 NaN으로 두어 속도 제어로 날며, 구심 가속도 v²/r을 feedforward로 넣습니다.",
+          "tourOrder": 8
+        },
+        {
+          "title": "yaw 동작별 setpoint",
+          "lineRange": [
+            358,
+            392
+          ],
+          "explanation": "`_yaw_behaviour`에 따라 초기 heading 유지, yaw 미제어(yaw rate 0으로 제동), 접선 방향 유지, RC 제어(상위 태스크 값 상속), 중심을 바라보기(기본값) 중 하나를 적용합니다. 접선·중심 모드에서는 각속도 v/r을 yawspeed feedforward로 넣어 추종 지연을 줄입니다.",
+          "tourOrder": 8
+        }
+      ]
+    },
+    "src/modules/flight_mode_manager/tasks/Orbit/flight_task_orbit_params.yaml": {
+      "overview": "Orbit 비행 태스크의 파라미터 정의 파일입니다. PX4 빌드 시스템이 이 YAML에서 파라미터 메타데이터를 생성하며, FlightTaskOrbit.cpp는 여기 정의된 최대 반경과 기본 yaw 동작을 사용합니다. 투어 8단계에서 Orbit 태스크의 설정 지점으로 소개됩니다.",
+      "sections": [
+        {
+          "title": "MC_ORBIT_RAD_MAX",
+          "lineRange": [
+            1,
+            14
+          ],
+          "explanation": "궤도 최대 반경으로 기본 1000m, 허용 범위 1~10000m입니다. `applyCommandParameters()`에서 명령 반경의 유효성 검사에, `_sanitizeParams()`에서 반경 상한으로 사용됩니다.",
+          "tourOrder": 8
+        },
+        {
+          "title": "MC_ORBIT_YAW_MOD",
+          "lineRange": [
+            15,
+            25
+          ],
+          "explanation": "궤도 비행 중 yaw 동작의 기본값을 정하는 enum으로, 0(중심 바라보기)~4(yaw 스틱 수동 제어)의 값이 `orbit_status`의 `ORBIT_YAW_BEHAVIOUR_*` 상수와 대응합니다. 명령의 param3가 \"변경 없음\"이고 아직 궤도 비행 중이 아닐 때 이 값이 적용됩니다.",
+          "tourOrder": 8
+        }
+      ]
+    },
+    "src/modules/mc_pos_control/MulticopterPositionControl.hpp": {
+      "overview": "멀티콥터 위치 제어 모듈(`mc_pos_control`)의 클래스 선언 헤더입니다. FlightTask가 만든 `trajectory_setpoint`를 받아 `PositionControl`로 추력·자세 setpoint를 계산하고 `vehicle_attitude_setpoint`로 내보내는 모듈의 구성 요소(uORB 입출력, 파라미터, 필터, 이륙 상태 머신, GotoControl)를 한곳에 모아 보여줍니다. 투어 9단계에서 이 모듈이 비행 스택의 어느 지점에 위치하는지 이해하는 출발점이 됩니다.",
+      "sections": [
+        {
+          "title": "헤더와 의존성",
+          "lineRange": [
+            38,
+            71
+          ],
+          "explanation": "`PositionControl`, `TakeoffHandling`, `GotoControl` 세 하위 컴포넌트를 먼저 include하고, 이어서 필터(AlphaFilter, NotchFilter), WelfordMean, SlewRate 같은 수학 유틸리티와 uORB 토픽 헤더를 가져옵니다. include 목록만 봐도 이 모듈이 위치 추정(`vehicle_local_position`), 궤적 setpoint, 착륙 감지, hover thrust 추정치를 입력으로 쓴다는 것을 알 수 있습니다.",
+          "tourOrder": 9
+        },
+        {
+          "title": "모듈 클래스와 공개 API",
+          "lineRange": [
+            73,
+            94
+          ],
+          "explanation": "`ModuleBase`, `ModuleParams`, `px4::ScheduledWorkItem`을 다중 상속하는 PX4 표준 모듈 패턴입니다. `task_spawn`/`custom_command`/`print_usage`는 셸 명령 인터페이스, `init()`은 콜백 등록, `Run()`은 work queue에서 주기적으로 실행되는 메인 루프입니다. 생성자의 `vtol` 플래그로 VTOL 기체에서도 같은 클래스를 재사용합니다.",
+          "tourOrder": 9
+        },
+        {
+          "title": "uORB 입출력",
+          "lineRange": [
+            96,
+            112
+          ],
+          "explanation": "`_local_pos_sub`만 `SubscriptionCallbackWorkItem`이라는 점이 핵심입니다. 즉 새 위치 추정값이 publish될 때마다 `Run()`이 깨어나므로, 제어 루프 주기가 추정기(EKF) 출력 주기에 묶입니다. 나머지 토픽은 일반 `Subscription`으로 필요할 때 폴링하며, 파라미터 업데이트는 `SubscriptionInterval`로 1초 간격만 확인합니다. 출력은 자세 setpoint, 로컬 위치 setpoint, 이륙 상태입니다.",
+          "tourOrder": 9
+        },
+        {
+          "title": "상태 변수와 안전한 초기값",
+          "lineRange": [
+            114,
+            134
+          ],
+          "explanation": "`_setpoint`와 `_last_valid_setpoint`는 모든 필드가 NAN인 `empty_trajectory_setpoint`로 초기화되어, 아직 유효한 setpoint가 없음을 표현합니다. `_vehicle_land_detected`는 `landed = true`, `ground_contact = true`로 시작하는데, 부팅 직후 기체가 지상에 있다고 보수적으로 가정하기 위한 것입니다.",
+          "tourOrder": 9
+        },
+        {
+          "title": "파라미터 선언",
+          "lineRange": [
+            136,
+            194
+          ],
+          "explanation": "`DEFINE_PARAMETERS` 매크로로 위치/속도 게인(MPC_XY_P, MPC_*_VEL_*_ACC), 속도·가속도·저크 한계, 추력 한계, 이륙/착륙 관련 값(MPC_TKO_RAMP_T, MPC_TKO_SPEED, MPC_LAND_SPEED), 속도 필터 설정을 타입 안전하게 바인딩합니다. 같은 모듈의 YAML 파일(`multicopter_position_control_gain_params.yaml`, `multicopter_takeoff_land_params.yaml`)에 정의된 파라미터가 여기서 C++ 멤버로 연결됩니다.",
+          "tourOrder": 9
+        },
+        {
+          "title": "필터와 하위 제어기 인스턴스",
+          "lineRange": [
+            196,
+            213
+          ],
+          "explanation": "속도 추정값에 적용할 저역통과(AlphaFilter)와 노치 필터를 XY(Vector2f)와 Z(float)로 나눠 둡니다. 수평과 수직의 동특성이 달라 별도로 다루기 위함입니다. `_goto_control`은 goto setpoint 스무딩, `_control`은 핵심 PID 캐스케이드를 담당하며, 실제 계산은 이 객체들에 위임됩니다.",
+          "tourOrder": 9
+        },
+        {
+          "title": "상수와 EKF 리셋 카운터",
+          "lineRange": [
+            214,
+            230
+          ],
+          "explanation": "`TRAJECTORY_STREAM_TIMEOUT_US`(500ms)를 넘으면 setpoint 스트림이 끊긴 것으로 판단합니다. `ALTITUDE_THRESHOLD`(0.3m) 아래에서는 smooth takeoff 중 yaw 제어를 끄고 기울기를 제한하며, `MAX_SAFE_TILT_DEG`는 tanf 수치 문제를 피하기 위한 상한입니다. `_xy_reset_counter` 등은 EKF가 상태를 리셋했는지 감지하기 위해 마지막으로 본 카운터 값을 저장합니다.",
+          "tourOrder": 9
+        },
+        {
+          "title": "내부 헬퍼 메서드",
+          "lineRange": [
+            232,
+            258
+          ],
+          "explanation": "`parameters_update`는 파라미터 캐시 갱신, `set_vehicle_states`는 위치·속도 추정값 유효성 검사, `generateFailsafeSetpoint`는 모드 전환 중처럼 유효한 setpoint가 없을 때 임시 setpoint를 만듭니다. `adjustSetpointForEKFResets`는 EKF 리셋 시 발생한 위치/속도 점프(delta)만큼 기존 setpoint를 보정해 기체가 갑자기 튀지 않게 합니다.",
+          "tourOrder": 9
+        }
+      ]
+    },
+    "src/modules/mc_pos_control/Takeoff/Takeoff.cpp": {
+      "overview": "`TakeoffHandling` 클래스의 구현으로, 시동(arm) 후 모터 스풀업부터 실제 비행까지의 이륙 단계를 상태 머신으로 관리하고 상승 속도 제한을 부드럽게 증가시키는 램프를 계산합니다. 위치 제어 모듈이 이 결과를 이용해 지상에서 갑작스러운 추력 점프 없이 기체를 띄웁니다. 투어 9단계의 이륙 처리 부분에 해당합니다.",
+      "sections": [
+        {
+          "title": "초기 램프 값 계산",
+          "lineRange": [
+            42,
+            46
+          ],
+          "explanation": "램프 시작 시 상승 속도 제한을 `-g / velocity_p_gain`으로 설정합니다. NED 좌표계에서 음수는 위쪽이므로, 이 값은 속도 P 게인을 거치면 대략 중력을 상쇄하는 수준의 가속도 명령에 해당합니다. 게인이 0이 되어 나눗셈이 폭주하지 않도록 최소 0.01로 클램프합니다.",
+          "tourOrder": 9
+        },
+        {
+          "title": "이륙 상태 머신",
+          "lineRange": [
+            48,
+            110
+          ],
+          "explanation": "`disarmed → spoolup → ready_for_takeoff → rampup → flight` 순으로 진행되며, 각 case에서 조건이 충족되면 `// FALLTHROUGH`로 다음 case를 같은 호출 안에서 바로 평가합니다. 덕분에 조건이 동시에 만족되면 한 사이클에 여러 단계를 건너뛸 수 있습니다. 스풀업 완료 여부는 hysteresis로 판단하고, 비행 중 `landed`가 되면 `ready_for_takeoff`로 돌아갑니다. 마지막에 `skip_takeoff`이면 즉시 `flight`, 시동이 꺼지면 무조건 `disarmed`로 덮어써 안전 조건을 우선합니다.",
+          "tourOrder": 9
+        },
+        {
+          "title": "상승 속도 램프",
+          "lineRange": [
+            112,
+            134
+          ],
+          "explanation": "`rampup` 이전 상태에서는 초기값(`_takeoff_ramp_vz_init`)을 반환하고, `rampup` 중에는 `dt / _takeoff_ramp_time`씩 진행도를 누적해 초기값에서 목표 상승 속도까지 선형 보간합니다. 램프 시간이 dt보다 짧으면(MPC_TKO_RAMP_T=0 포함) 진행도를 곧바로 1로 만들어 램프를 사실상 비활성화합니다.",
+          "tourOrder": 9
+        }
+      ]
+    },
+    "src/modules/mc_pos_control/GotoControl/GotoControl.cpp": {
+      "overview": "`goto_setpoint` 토픽으로 들어온 목표 위치·헤딩을 받아 위치/헤딩 스무더로 저크 제한 궤적을 생성하고, 이를 `trajectory_setpoint`와 `vehicle_constraints`로 publish하는 컴포넌트입니다. FlightTask를 거치지 않고 외부(예: 오프보드/외부 모드)에서 목표점만 주어도 부드러운 이동이 가능하게 합니다. 투어 9단계에서 위치 제어 모듈의 보조 입력 경로로 소개됩니다.",
+      "sections": [
+        {
+          "title": "setpoint 유효성 및 타임아웃 확인",
+          "lineRange": [
+            47,
+            66
+          ],
+          "explanation": "새 `goto_setpoint`를 읽고, 비활성 상태면 timestamp를 0으로 지워 나중에 재활성화될 때 오래된 setpoint를 쓰지 않도록 합니다. timestamp가 초기화되어 있고 500ms 이내이며 enabled일 때만 실행하며, 실행하지 않는 경우 `_is_initialized`를 false로 돌려 다음 실행 시 스무더를 현재 상태로 재초기화하게 합니다.",
+          "tourOrder": 9
+        },
+        {
+          "title": "궤적 생성 메인 루프",
+          "lineRange": [
+            68,
+            141
+          ],
+          "explanation": "첫 실행 시 현재 위치·속도·가속도·헤딩으로 스무더를 리셋해 연속성을 보장합니다. 목표나 현재 위치가 유한하지 않으면 리셋 플래그만 세우고 반환합니다. `PositionSmoothing::generateSetpoints`로 위치·속도·가속도·저크를 얻어 `trajectory_setpoint`에 복사하고, 헤딩 제어가 요청된 경우에만 헤딩 스무더 결과를 yaw/yawspeed에 넣고 아니면 NAN으로 남겨 yaw를 제어하지 않음을 표시합니다. 마지막으로 제한이 없는(NAN) `vehicle_constraints`도 함께 publish합니다.",
+          "tourOrder": 9
+        },
+        {
+          "title": "스무더 리셋 헬퍼",
+          "lineRange": [
+            143,
+            166
+          ],
+          "explanation": "위치 스무더는 현재 가속도·속도·위치로, 헤딩 스무더는 현재 헤딩과 0 rate로 재초기화됩니다. 입력이 유한하지 않으면 리셋을 미루거나 헤딩 제어를 끄는 방식으로 NAN이 스무더 내부 상태에 전파되는 것을 막습니다.",
+          "tourOrder": 9
+        },
+        {
+          "title": "위치 스무더 제한 설정",
+          "lineRange": [
+            168,
+            215
+          ],
+          "explanation": "기본 수평 한계는 MPC_XY_CRUISE와 MPC_ACC_HOR이고, setpoint가 최대 속도를 지정하면 그 값으로 클램프한 뒤 가속도 한계도 같은 비율로 축소해 스무딩 동특성을 유지합니다. 단, 현재 속도가 이미 새 한계보다 빠르면 가속도는 줄이지 않아 감속이 충분히 이루어지게 합니다. 수직 방향은 목표 z가 현재보다 작으면(NED에서 상승) auto-up 한계를, 아니면 auto-down 한계를 고릅니다.",
+          "tourOrder": 9
+        },
+        {
+          "title": "헤딩 스무더 제한 설정",
+          "lineRange": [
+            217,
+            235
+          ],
+          "explanation": "MPC_YAWRAUTO_MAX/ACC를 기본값으로 하고, 요청된 최대 헤딩 rate가 있으면 같은 비례 스케일링 규칙을 적용합니다. 위치 제한 로직과 구조가 동일해 읽기 쉽고, 세 축(수평/수직/헤딩)의 동작이 일관됩니다.",
+          "tourOrder": 9
+        }
+      ]
+    },
+    "src/modules/mc_pos_control/multicopter_takeoff_land_params.yaml": {
+      "overview": "`mc_pos_control` 모듈의 이륙·착륙 관련 파라미터를 정의하는 YAML입니다. 빌드 시 파라미터 메타데이터로 변환되어 `MulticopterPositionControl.hpp`의 `DEFINE_PARAMETERS`와 FlightTask 쪽에서 사용됩니다. 투어 9단계의 이륙 램프와 착륙 감속 동작을 튜닝하는 지점입니다.",
+      "sections": [
+        {
+          "title": "모듈과 그룹 선언",
+          "lineRange": [
+            1,
+            4
+          ],
+          "explanation": "`module_name`과 `group`은 QGroundControl 등에서 파라미터를 분류해 보여주는 데 사용됩니다. 이 파일의 모든 파라미터는 'Multicopter Position Control' 그룹에 속합니다.",
+          "tourOrder": 9
+        },
+        {
+          "title": "이륙 파라미터",
+          "lineRange": [
+            5,
+            25
+          ],
+          "explanation": "MPC_TKO_RAMP_T는 `TakeoffHandling::updateRamp`의 램프 시간 상수(기본 3s, 0이면 램프 비활성)이고, MPC_TKO_SPEED는 이륙 상승률(기본 1.5 m/s)입니다. 설명에 따르면 램프가 너무 느리면 기체가 지면을 긁다 넘어질 수 있어 상한이 5s로 제한됩니다.",
+          "tourOrder": 9
+        },
+        {
+          "title": "단계별 착륙 감속 고도",
+          "lineRange": [
+            26,
+            63
+          ],
+          "explanation": "착륙은 세 단계로 감속합니다. MPC_LAND_ALT1 아래에서는 최대 하강 속도와 착륙 속도 사이로 보간, MPC_LAND_ALT2 아래에서는 MPC_LAND_SPEED로 제한, 거리 센서가 유효하면 MPC_LAND_ALT3 아래에서 크롤 속도로 제한합니다. ALT1이 ALT2보다 높아야 한다는 제약이 설명에 명시되어 있습니다.",
+          "tourOrder": 9
+        },
+        {
+          "title": "착륙 속도",
+          "lineRange": [
+            64,
+            80
+          ],
+          "explanation": "MPC_LAND_SPEED(기본 0.7 m/s, 최소 0.6)는 최종 착륙 하강률이고, MPC_LAND_CRWL(기본 0.3 m/s)은 거리 센서가 있을 때 지면 직전에 사용하는 더 느린 속도입니다.",
+          "tourOrder": 9
+        }
+      ]
+    },
+    "src/modules/mc_pos_control/PositionControl/PositionControl.cpp": {
+      "overview": "멀티콥터의 핵심 캐스케이드 제어기 구현입니다. 위치 P 제어 → 속도 PID 제어 → 가속도를 추력 벡터로 변환하는 3단 구조이며, NAN을 '해당 축은 제어하지 않음'의 의미로 사용해 위치·속도·가속도 setpoint를 자유롭게 조합할 수 있습니다. 투어 10단계의 중심 파일로, 추력 포화 처리와 적분기 anti-windup 같은 실전 제어 기법이 담겨 있습니다.",
+      "sections": [
+        {
+          "title": "빈 setpoint와 게인/한계 설정자",
+          "lineRange": [
+            47,
+            73
+          ],
+          "explanation": "`empty_trajectory_setpoint`는 모든 필드를 NAN으로 채운 기본값입니다. `setThrustLimits`는 최소 추력을 10e-4 이상으로 강제하는데, 추력 벡터 길이가 0이면 그 방향으로부터 자세를 추론할 수 없기 때문입니다.",
+          "tourOrder": 10
+        },
+        {
+          "title": "hover thrust 갱신 시 적분기 보정",
+          "lineRange": [
+            75,
+            92
+          ],
+          "explanation": "추정된 hover thrust가 바뀌면 같은 가속도 명령이라도 출력 추력이 달라져 계단 변화가 생깁니다. 주석의 유도식 `a_sp' = (a_sp - g) * Th / Th' + g`에 따라 차이만큼 수직 적분기에 더해 출력 추력이 연속적으로 유지되도록 합니다. 테스트 `UpdateHoverThrust`가 이 성질을 검증합니다.",
+          "tourOrder": 10
+        },
+        {
+          "title": "상태/입력 설정과 update",
+          "lineRange": [
+            94,
+            125
+          ],
+          "explanation": "`setState`와 `setInputSetpoint`로 추정 상태와 목표를 받은 뒤, `update`에서 입력이 유효하면 위치 제어와 속도 제어를 순서대로 실행합니다. yaw setpoint가 NAN이면 현재 yaw를 사용해 사실상 yaw 제어를 끕니다. 최종 가속도와 추력이 모두 유한해야 true를 반환합니다.",
+          "tourOrder": 10
+        },
+        {
+          "title": "위치 P 제어",
+          "lineRange": [
+            127,
+            141
+          ],
+          "explanation": "위치 오차에 P 게인을 곱해 속도 setpoint를 만들고 `addIfNotNan`으로 피드포워드 속도에 더합니다. 수평 속도 제한 시 `constrainXY`로 위치 오차 방향 성분을 피드포워드보다 우선시하므로, 속도 한계에 걸려도 목표 지점 쪽으로 향하는 성분이 보존됩니다. 수직 속도는 상승/하강 한계로 별도 클램프합니다.",
+          "tourOrder": 10
+        },
+        {
+          "title": "속도 PID와 추력 포화",
+          "lineRange": [
+            143,
+            186
+          ],
+          "explanation": "속도 오차로 P, 적분, 그리고 속도 미분(가속도 추정값) 기반 D항을 합쳐 가속도 setpoint를 만듭니다. 수직 축은 추력이 최소/최대에 걸린 상태에서 같은 방향으로 오차가 쌓이면 적분을 멈추는 조건부 anti-windup을 씁니다. 추력 분배는 수직을 우선하되 `_lim_thr_xy_margin`만큼의 수평 여유는 남겨두고, 남은 크기 안에서 수평 추력을 스케일링합니다.",
+          "tourOrder": 10
+        },
+        {
+          "title": "수평 tracking anti-windup",
+          "lineRange": [
+            188,
+            205
+          ],
+          "explanation": "수평 방향은 Rundqwist(1990)의 tracking anti-windup을 사용합니다. 포화로 실제 생성되는 가속도가 원하는 값보다 작을 때만 그 차이에 `2 / P게인`을 곱해 속도 오차에서 빼, 적분기가 포화를 풀어주는 방향으로 동작하게 합니다. 적분 전에 NAN을 0으로 치환해 적분기가 오염되지 않도록 합니다.",
+          "tourOrder": 10
+        },
+        {
+          "title": "가속도 → 추력 벡터 변환",
+          "lineRange": [
+            207,
+            225
+          ],
+          "explanation": "원하는 가속도와 중력으로 body z축 방향을 구하고 `limitTilt`로 최대 기울기를 제한합니다. 수직 가속도를 hover thrust 비율로 수직 추력으로 바꾼 뒤 body z축에 투영(cos으로 나눔)해 collective thrust를 얻습니다. `_decouple_horizontal_and_vertical_acceleration`이 켜져 있으면 수직 가속도 명령이 기울기 계산에 영향을 주지 않습니다.",
+          "tourOrder": 10
+        },
+        {
+          "title": "입력 유효성 검사",
+          "lineRange": [
+            227,
+            253
+          ],
+          "explanation": "각 축마다 위치·속도·가속도 중 최소 하나는 유한해야 하고, x와 y는 항상 쌍으로 지정되어야 합니다. 또한 제어하려는 상태(위치 또는 속도와 그 미분)의 추정값이 유효해야 합니다. 이 규칙은 테스트의 `SetpointValidityAllCombinations`가 512가지 조합으로 전수 검증합니다.",
+          "tourOrder": 10
+        },
+        {
+          "title": "출력 setpoint 조회",
+          "lineRange": [
+            255,
+            273
+          ],
+          "explanation": "내부 setpoint를 `vehicle_local_position_setpoint`로 복사해 로깅/모니터링에 쓰고, `getAttitudeSetpoint`는 `ControlMath::thrustToAttitude`로 추력 벡터와 yaw를 쿼터니언 자세 setpoint로 변환합니다.",
+          "tourOrder": 10
+        }
+      ]
+    },
+    "src/modules/mc_pos_control/PositionControl/ControlMath.cpp": {
+      "overview": "위치 제어기에서 쓰는 순수 수학 함수 모음(`ControlMath` 네임스페이스)입니다. 추력 벡터를 자세로 변환, 기울기 제한, 우선순위를 둔 2D 벡터 크기 제한, 구-직선 교점 계산, NAN을 고려한 덧셈 등을 제공합니다. 상태가 없는 함수들이라 단위 테스트가 쉽고, 투어 10단계 `PositionControl.cpp`의 계산 근거를 이해하는 데 필요합니다.",
+      "sections": [
+        {
+          "title": "추력 → 자세 변환",
+          "lineRange": [
+            47,
+            51
+          ],
+          "explanation": "추력 벡터의 반대 방향이 body z축(NED에서 아래 방향)이므로 `-thr_sp`를 `bodyzToAttitude`에 넘기고, 추력 크기를 `thrust_body[2]`에 음수로 기록합니다.",
+          "tourOrder": 10
+        },
+        {
+          "title": "기울기 제한",
+          "lineRange": [
+            53,
+            68
+          ],
+          "explanation": "body z축과 월드 z축 사이 각도를 acos로 구해 `max_angle`로 자른 뒤, 수직 성분과 수평 성분(rejection)으로 다시 합성합니다. 두 벡터가 정확히 평행하면 rejection이 0이 되어 단위벡터를 구할 수 없으므로 x 성분을 1로 두어 corner case를 처리합니다.",
+          "tourOrder": 10
+        },
+        {
+          "title": "body z축 → 회전행렬",
+          "lineRange": [
+            70,
+            114
+          ],
+          "explanation": "원하는 yaw 방향을 90도 회전한 벡터 `y_C`와 body z의 외적으로 body x를 구하고, 다시 외적으로 body y를 얻어 DCM을 채운 뒤 쿼터니언으로 변환합니다. 기체가 뒤집힌 경우 nose 방향을 유지하도록 body x를 반전하고, 추력이 완전히 수평이면 행렬이 퇴화하지 않도록 특별 처리합니다.",
+          "tourOrder": 10
+        },
+        {
+          "title": "우선순위 있는 XY 크기 제한",
+          "lineRange": [
+            116,
+            178
+          ],
+          "explanation": "`v0`(우선)과 `v1`(보조)의 합이 `max`를 넘으면, `v0`는 최대한 유지하고 `v1` 방향 성분만 줄여 `||v0 + s*u1|| = max`를 만족하는 스칼라 `s`를 2차 방정식으로 구합니다. 긴 주석에 유도 과정이 있으며, `v0`가 이미 한계를 넘거나 두 벡터가 같거나 `v0`가 0인 경우를 먼저 분기 처리합니다.",
+          "tourOrder": 10
+        },
+        {
+          "title": "구와 직선의 교점",
+          "lineRange": [
+            180,
+            226
+          ],
+          "explanation": "구 중심을 선분 AB에 투영한 점 D를 구하고, 반지름이 거리보다 크면 피타고라스로 교점을 계산합니다. 목표점이 이미 뒤에 있거나 이전 점이 앞에 있는 경우를 끝점으로 대체하는데, 경로 추종(look-ahead) 류 계산에 쓰이는 형태입니다.",
+          "tourOrder": 10
+        },
+        {
+          "title": "NAN 인식 덧셈 유틸리티",
+          "lineRange": [
+            228,
+            255
+          ],
+          "explanation": "`addIfNotNan`은 둘 다 유한하면 더하고, setpoint가 NAN이면 addition으로 대체하며, addition이 NAN이면 아무것도 하지 않습니다. 이 규칙 덕분에 '제어하지 않는 축'을 NAN으로 표현하는 설계가 성립합니다. `setZeroIfNanVector3f`는 영벡터를 더하는 트릭으로 NAN 요소만 0으로 바꿉니다.",
+          "tourOrder": 10
+        }
+      ]
+    },
+    "src/modules/mc_pos_control/PositionControl/PositionControlTest.cpp": {
+      "overview": "`PositionControl` 클래스의 GoogleTest 단위 테스트입니다. 방향성, 기울기·속도·추력 한계, 입력 조합의 유효성, 상태 추정값 무효 시 동작, hover thrust 갱신과 적분기 windup까지 제어기의 계약을 실행 가능한 형태로 문서화합니다. 투어 10단계에서 제어기 동작을 검증된 예시로 확인하는 데 유용합니다.",
+      "sections": [
+        {
+          "title": "빈 setpoint 기본 출력",
+          "lineRange": [
+            40,
+            66
+          ],
+          "explanation": "아무 입력 없이 생성된 제어기가 0 setpoint와 단위 쿼터니언(수평 자세), 0 추력을 내는지 확인합니다. 초기화되지 않은 쓰레기 값이 출력되지 않음을 보장합니다.",
+          "tourOrder": 10
+        },
+        {
+          "title": "테스트 fixture",
+          "lineRange": [
+            68,
+            115
+          ],
+          "explanation": "`PositionControlBasicTest`는 게인, 한계(최대 추력 0.9, 수평 여유 0.3), hover thrust 0.5를 설정하고 `runController()`로 입력 설정→update→출력 조회를 한 번에 수행합니다. 하위 fixture는 추력과 body z축의 방향 부호를 검사하는 `checkDirection`을 제공합니다.",
+          "tourOrder": 10
+        },
+        {
+          "title": "방향과 한계 테스트",
+          "lineRange": [
+            117,
+            205
+          ],
+          "explanation": "위치/속도 setpoint가 올바른 방향의 추력을 만드는지, 기울기 제한이 적용되는지, 속도가 1 m/s를 넘지 않는지 확인합니다. `PositionControlMaxThrustLimit`은 수평 추력이 여유값으로 제한되고 수직이 나머지를 차지하는 '수직 우선' 분배를 수식으로 정확히 검증하며, 최소 추력 테스트는 하강 명령에도 추력이 0.1 아래로 떨어지지 않음을 봅니다.",
+          "tourOrder": 10
+        },
+        {
+          "title": "failsafe·idle 입력과 입력 조합",
+          "lineRange": [
+            207,
+            264
+          ],
+          "explanation": "가속도와 수직 속도만 준 failsafe 형태 입력, 큰 하강 가속도로 최소 추력이 되는 경우, 위치 전용 또는 수평 속도+고도 조합 입력에서 NAN이 출력 필드에 올바르게 전파되는지를 확인합니다.",
+          "tourOrder": 10
+        },
+        {
+          "title": "setpoint 유효성 전수 검사",
+          "lineRange": [
+            266,
+            317
+          ],
+          "explanation": "9개 입력(축별 위치/속도/가속도)의 2^9=512가지 설정 조합을 비트마스크로 순회하며, '각 축에 최소 하나'와 'xy는 쌍으로'라는 규칙으로 기대값을 계산해 `update()` 결과와 비교합니다. 실패 시 입력/출력을 모두 출력하도록 메시지를 붙여 디버깅을 돕습니다.",
+          "tourOrder": 10
+        },
+        {
+          "title": "상태 추정 무효 처리",
+          "lineRange": [
+            319,
+            379
+          ],
+          "explanation": "위치 setpoint를 쓸 때는 위치 추정이 NAN이면 실패해야 하고, 속도 setpoint만 쓸 때는 위치 추정이 NAN이어도 성공해야 함을 비교해 보여줍니다. 속도나 속도 미분이 NAN이면 두 경우 모두 실패합니다. `_inputValid()`의 상태 검사 규칙을 그대로 대응시킨 테스트입니다.",
+          "tourOrder": 10
+        },
+        {
+          "title": "hover thrust 갱신과 적분기 windup",
+          "lineRange": [
+            382,
+            423
+          ],
+          "explanation": "`updateHoverThrust`로 hover thrust를 바꿔도 출력 추력이 이전과 같게 유지되는지(적분기 보정) 확인합니다. 마지막 테스트는 무효한 setpoint로 실행된 뒤 유효한 setpoint로 돌아왔을 때 적분기가 쌓이지 않아 자세가 수평으로 유지되는지 검증합니다.",
+          "tourOrder": 10
+        }
+      ]
+    },
+    "src/modules/mc_pos_control/multicopter_position_control_gain_params.yaml": {
+      "overview": "위치 제어 캐스케이드의 게인 파라미터를 정의합니다. 위치 P 게인(m/s per m)과 속도 PID 게인(m/s² per m/s 등)을 수평(XY)과 수직(Z)으로 나눠 제공하며, `PositionControl`의 `setPositionGains`/`setVelocityGains`로 전달됩니다. 투어 10단계 캐스케이드 제어기의 튜닝 손잡이에 해당합니다.",
+      "sections": [
+        {
+          "title": "위치 P 게인",
+          "lineRange": [
+            1,
+            24
+          ],
+          "explanation": "MPC_Z_P(기본 1.0)와 MPC_XY_P(기본 0.95)는 위치 오차 1m당 만들어지는 보정 속도(m/s)입니다. `_positionControl()`에서 `(pos_sp - pos).emult(gain_pos_p)`로 쓰입니다.",
+          "tourOrder": 10
+        },
+        {
+          "title": "속도 P 게인",
+          "lineRange": [
+            25,
+            44
+          ],
+          "explanation": "속도 오차 1 m/s당 보정 가속도입니다. 수직 기본값(4.0)이 수평(1.8)보다 크게 잡혀 있어 고도 유지가 더 강하게 동작합니다. 수평 P 게인은 tracking anti-windup 이득(`2 / P`) 계산에도 쓰입니다.",
+          "tourOrder": 10
+        },
+        {
+          "title": "속도 I 게인",
+          "lineRange": [
+            45,
+            66
+          ],
+          "explanation": "속도 적분에 대한 보정 가속도입니다. 수직 적분은 hover thrust 오차 보상을, 수평 적분은 설명대로 바람 같은 외란에 의한 정상상태 오차 제거를 담당합니다.",
+          "tourOrder": 10
+        },
+        {
+          "title": "속도 D 게인",
+          "lineRange": [
+            67,
+            86
+          ],
+          "explanation": "속도 미분(가속도 추정값)에 곱해지는 감쇠 게인입니다. 수직 D 기본값은 0으로 꺼져 있고, 수평은 0.2입니다. 코드에서는 오차의 미분이 아니라 측정된 가속도(`_vel_dot`)에 곱해 setpoint 변화 시 미분 킥을 피합니다.",
+          "tourOrder": 10
+        }
+      ]
+    },
+    "src/modules/control_allocator/ControlAllocator.hpp": {
+      "overview": "Control Allocator 모듈의 클래스 선언입니다. 자세/위치 제어기가 낸 토크·추력 setpoint를 기체 형상(effectiveness 행렬)에 따라 개별 모터·서보 출력으로 분배하는 역할을 하며, 기체 유형별 `ActuatorEffectiveness` 구현과 할당 알고리즘(pseudo-inverse, sequential desaturation)을 조합합니다. 투어 11단계의 중심 헤더입니다.",
+      "sections": [
+        {
+          "title": "include: effectiveness와 할당 알고리즘",
+          "lineRange": [
+            42,
+            82
+          ],
+          "explanation": "멀티로터, 고정익, 각종 VTOL, 헬리콥터, UUV, 우주선 등 모든 `ActuatorEffectiveness` 구현을 include합니다. 런타임에 파라미터(CA_AIRFRAME)로 하나를 골라 쓰는 구조이기 때문입니다. 할당 알고리즘은 `ControlAllocationPseudoInverse`와 `ControlAllocationSequentialDesaturation` 두 가지입니다.",
+          "tourOrder": 11
+        },
+        {
+          "title": "클래스 선언과 상수",
+          "lineRange": [
+            84,
+            120
+          ],
+          "explanation": "표준 PX4 모듈 패턴(ModuleBase + ModuleParams + ScheduledWorkItem)을 따릅니다. 액추에이터/축 개수는 `ControlAllocation`에서, 최대 모터·서보 수는 uORB 메시지 정의에서 가져와 일관성을 유지합니다. ICE_SHEDDING 상수는 비활성 로터를 주기적으로 살짝 돌려 결빙을 막는 기능용입니다.",
+          "tourOrder": 11
+        },
+        {
+          "title": "private 헬퍼와 파라미터 구조체",
+          "lineRange": [
+            122,
+            157
+          ],
+          "explanation": "모터·서보별 slew rate 파라미터는 개수가 많아 `param_t` 배열로 직접 관리합니다. `update_allocation_method`, `update_effectiveness_source`, `update_effectiveness_matrix_if_needed`가 설정 변경 시 재구성을 담당하고, 모터 고장 처리와 상태/출력 publish 함수가 이어집니다. `_control_allocation`은 행렬 개수(MAX_NUM_MATRICES)만큼의 할당기 배열입니다.",
+          "tourOrder": 11
+        },
+        {
+          "title": "EffectivenessSource와 FailureMode 열거형",
+          "lineRange": [
+            159,
+            187
+          ],
+          "explanation": "`EffectivenessSource` 값은 `module.yaml`의 CA_AIRFRAME enum과 숫자가 일치해야 합니다. `FailureMode`는 CA_FAILURE_MODE에 대응해, 고장 감지기가 보고한 첫 번째 모터를 effectiveness에서 제거할지 결정합니다. `_control_allocation_selection_indexes`는 각 액추에이터가 어느 행렬/할당기에 속하는지 매핑합니다.",
+          "tourOrder": 11
+        },
+        {
+          "title": "입력 구독: 토크가 루프를 구동",
+          "lineRange": [
+            189,
+            201
+          ],
+          "explanation": "토크와 추력 setpoint는 보통 함께 publish되므로, 토크 구독만 콜백 work item으로 두어 할당이 한 번만 실행되게 하고 `Run()`에서 최신 추력을 폴링합니다. 주석의 PR/이슈 링크가 이 설계 결정의 배경입니다. 인스턴스 1 구독은 VTOL처럼 두 번째 행렬(예: 고정익 측)을 쓰는 기체용입니다.",
+          "tourOrder": 11
+        },
+        {
+          "title": "출력과 상태 변수",
+          "lineRange": [
+            203,
+            237
+          ],
+          "explanation": "출력은 `actuator_motors`, `actuator_servos`, 서보 trim, 그리고 행렬별 `control_allocator_status`입니다. `_handled_motor_failure_bitmask`는 보고된 고장이 아니라 실제로 처리 중인 고장만 반영한다는 주석이 중요합니다. 사전 점검(`ActuatorGroupPreflightCheck`)과 성능 카운터도 여기 있습니다.",
+          "tourOrder": 11
+        },
+        {
+          "title": "모듈 파라미터",
+          "lineRange": [
+            240,
+            248
+          ],
+          "explanation": "CA_AIRFRAME(기체 유형), CA_METHOD(할당 방식), CA_FAILURE_MODE, CA_R_REV(양방향 모터 비트마스크), CA_ICE_PERIOD를 바인딩합니다. 로터 기하 파라미터는 여기가 아니라 각 effectiveness 클래스에서 관리됩니다.",
+          "tourOrder": 11
+        }
+      ]
+    },
+    "src/modules/control_allocator/VehicleActuatorEffectiveness/ActuatorEffectivenessMultirotor.hpp": {
+      "overview": "멀티로터 기체용 `ActuatorEffectiveness` 구현의 선언입니다. 실제 행렬 계산은 내부의 `ActuatorEffectivenessRotors`에 위임하는 얇은 래퍼이며, 멀티로터에 맞는 기본 할당 방식과 정규화 정책을 지정합니다. 투어 11단계에서 Control Allocator가 CA_AIRFRAME=Multirotor일 때 선택하는 클래스입니다.",
+      "sections": [
+        {
+          "title": "include와 클래스 선언",
+          "lineRange": [
+            34,
+            46
+          ],
+          "explanation": "`ModuleParams`와 `ActuatorEffectiveness`를 상속해 파라미터 트리에 참여하면서 공통 인터페이스를 구현합니다. 핵심 메서드 `getEffectivenessMatrix`는 업데이트 사유(`EffectivenessUpdateReason`)를 받아 필요할 때만 행렬을 다시 만듭니다.",
+          "tourOrder": 11
+        },
+        {
+          "title": "할당 정책 오버라이드",
+          "lineRange": [
+            47,
+            57
+          ],
+          "explanation": "멀티로터는 항상 `SEQUENTIAL_DESATURATION`을 원하는데, 모터 포화 시 축 우선순위에 따라 단계적으로 포화를 해소하기 위함입니다. `getNormalizeRPY`가 true이면 roll/pitch/yaw 열을 정규화해 기체 크기와 무관하게 토크 setpoint를 다룰 수 있게 합니다.",
+          "tourOrder": 11
+        },
+        {
+          "title": "로터 effectiveness 위임",
+          "lineRange": [
+            59,
+            61
+          ],
+          "explanation": "`_mc_rotors` 멤버가 로터 위치·축·계수 파라미터를 읽고 행렬을 계산합니다. 구성(composition)을 사용해 MC Tilt나 VTOL 같은 다른 기체 유형도 같은 `ActuatorEffectivenessRotors`를 재사용할 수 있습니다.",
+          "tourOrder": 12
+        }
+      ]
+    },
+    "src/modules/control_allocator/module.yaml": {
+      "overview": "Control Allocation 모듈의 파라미터와 믹서 메타데이터를 정의하는 대형 YAML입니다. 앞부분은 CA_* 파라미터(기체 선택, 할당 방식, 로터·제어면·틸트·헬리콥터 설정)를, 뒷부분 `mixer` 섹션은 QGroundControl의 액추에이터 설정 UI가 사용하는 액추에이터 유형, 표시 규칙, 기체별 구성을 기술합니다. 투어 11단계에서 effectiveness 클래스가 읽는 파라미터의 출처입니다.",
+      "sections": [
+        {
+          "title": "YAML 앵커와 모듈 이름",
+          "lineRange": [
+            1,
+            5
+          ],
+          "explanation": "최대 멀티콥터 모터 수(12), 서보 수(8), 틸트 수(4)를 YAML 앵커로 정의해 아래 `num_instances`에서 `*max_num_mc_motors`처럼 재사용합니다. C++의 `NUM_ROTORS_MAX` 등과 값이 맞아야 합니다.",
+          "tourOrder": 11
+        },
+        {
+          "title": "기체 선택과 할당 방식, slew rate",
+          "lineRange": [
+            7,
+            106
+          ],
+          "explanation": "CA_AIRFRAME enum 값은 `ControlAllocator.hpp`의 `EffectivenessSource`와 일대일로 대응합니다. CA_METHOD는 pseudo-inverse+클리핑, sequential desaturation, Automatic(기체에 따라 자동) 중 하나입니다. `${i}` 템플릿과 `num_instances`로 모터·서보별 slew rate 파라미터를 일괄 생성합니다.",
+          "tourOrder": 11
+        },
+        {
+          "title": "멀티로터 로터 기하",
+          "lineRange": [
+            108,
+            239
+          ],
+          "explanation": "CA_ROTOR_COUNT와 로터별 위치(PX/PY/PZ), 추력 축(AX/AY/AZ, 기본 -Z), 추력 계수 CT(Thrust = CT·u²), 모멘트 계수 KM(부호로 회전 방향 표현), 틸트 할당을 정의합니다. 이 값들이 `ActuatorEffectivenessRotors`의 `RotorGeometry`로 읽혀 effectiveness 행렬이 됩니다.",
+          "tourOrder": 12
+        },
+        {
+          "title": "제어면과 틸트 서보",
+          "lineRange": [
+            241,
+            444
+          ],
+          "explanation": "고정익/VTOL용 제어면 개수·유형·축별 토크 기여·trim·flap/spoiler 스케일과, 틸트 서보의 각도 범위·방향을 정의합니다. 멀티로터 투어 흐름과는 직접 관련이 적지만 같은 모듈이 모든 기체를 처리함을 보여줍니다."
+        },
+        {
+          "title": "헬리콥터와 서보 throw",
+          "lineRange": [
+            445,
+            610
+          ],
+          "explanation": "스와시플레이트 서보 수와 각도/암 길이, 추력·피치 커브, 꼬리 yaw 보상, 로터 RPM 제어 게인 등 헬리콥터 전용 파라미터와 서보 최대 throw를 정의합니다."
+        },
+        {
+          "title": "고장 처리와 결빙 방지",
+          "lineRange": [
+            611,
+            637
+          ],
+          "explanation": "CA_FAILURE_MODE는 고장 감지기가 보고한 첫 모터를 effectiveness에서 제거할지 결정하고, CA_ICE_PERIOD는 VTOL에서 비활성 로터를 주기적으로 0.01 출력으로 2초간 돌려 결빙을 막는 기능의 주기입니다(0 이하면 비활성).",
+          "tourOrder": 11
+        },
+        {
+          "title": "믹서 액추에이터 유형",
+          "lineRange": [
+            639,
+            673
+          ],
+          "explanation": "`mixer.actuator_types`는 GCS의 액추에이터 테스트 범위(모터 0~1, 서보 -1~1)와 항목별로 노출할 파라미터(양방향, slew rate)를 정의합니다. 펌웨어 로직이 아니라 설정 UI 생성을 위한 메타데이터입니다."
+        },
+        {
+          "title": "서보 유형별 UI 규칙",
+          "lineRange": [
+            674,
+            829
+          ],
+          "explanation": "`rules`는 선택된 제어면 유형(에일러론, 엘리베이터, 러더, 엘레본 등)에 따라 어떤 토크 파라미터를 숨기거나 비활성화하고 어떤 기본값·범위를 줄지 지정합니다. 기본 스케일 관례(위쪽 양수 등)도 주석으로 설명되어 있습니다."
+        },
+        {
+          "title": "기체별 구성 정의",
+          "lineRange": [
+            830,
+            1296
+          ],
+          "explanation": "`config.param: CA_AIRFRAME`의 각 값마다 GCS에 보여줄 액추에이터 목록과 항목별 파라미터를 정의합니다. 예를 들어 Multirotor는 CA_ROTOR_COUNT개의 모터에 위치(PX/PY/PZ)와 회전 방향(KM 부호), 고급 옵션으로 축 성분을 연결합니다.",
+          "tourOrder": 11
+        }
+      ]
+    },
+    "src/modules/control_allocator/VehicleActuatorEffectiveness/ActuatorEffectivenessRotors.hpp": {
+      "overview": "로터의 위치와 추력 축으로부터 effectiveness 행렬을 계산하는 `ActuatorEffectivenessRotors` 클래스의 선언입니다. 멀티로터뿐 아니라 틸트로터, VTOL 등에서 로터 부분을 담당하는 재사용 가능한 빌딩 블록이며, 파라미터로부터 `Geometry`를 구성하고 정적 함수 `computeEffectivenessMatrix`로 행렬을 만듭니다. 투어 12단계의 주제입니다.",
+      "sections": [
+        {
+          "title": "include와 전방 선언",
+          "lineRange": [
+            42,
+            54
+          ],
+          "explanation": "`ActuatorEffectivenessTilts`는 전방 선언만 해서 헤더 의존성을 줄입니다. `ActuatorBitmask` 별칭으로 모터 집합을 비트마스크로 다룹니다.",
+          "tourOrder": 12
+        },
+        {
+          "title": "축 구성과 로터 기하 구조체",
+          "lineRange": [
+            56,
+            82
+          ],
+          "explanation": "`AxisConfiguration`은 추력 축을 파라미터로 설정할지, 전방(+X)/상방(-Z)으로 고정할지 결정합니다(예: VTOL의 푸셔 모터는 FixedForward). `RotorGeometry`는 위치, 축, 추력 계수, 모멘트 비, 틸트 인덱스를 담고, `Geometry`는 최대 12개 로터와 프로펠러 토크·차등 추력 yaw·3D 추력을 끌 수 있는 플래그를 가집니다.",
+          "tourOrder": 12
+        },
+        {
+          "title": "생성자와 할당 정책",
+          "lineRange": [
+            84,
+            98
+          ],
+          "explanation": "생성자는 축 구성과 틸트 지원 여부를 받습니다. 멀티로터 래퍼와 마찬가지로 sequential desaturation과 RPY 정규화를 요구합니다.",
+          "tourOrder": 12
+        },
+        {
+          "title": "행렬 계산 API",
+          "lineRange": [
+            100,
+            121
+          ],
+          "explanation": "`computeEffectivenessMatrix`는 정적 함수라 파라미터 없이 `Geometry`만으로 테스트할 수 있습니다(`ActuatorEffectivenessRotorsTest.cpp`가 이를 활용). `updateAxisFromTilts`는 현재 틸트 제어값으로 모터 축을 갱신하고 틸트되지 않는 모터를 반환하며, `tiltedAxis`는 {0,0,-1}을 y축 기준 -tilt_angle, z축 기준 tilt_direction만큼 회전한 축을 계산합니다.",
+          "tourOrder": 12
+        },
+        {
+          "title": "런타임 토글과 모터 조회",
+          "lineRange": [
+            123,
+            133
+          ],
+          "explanation": "VTOL 전환처럼 비행 단계에 따라 프로펠러 토크, 차등 추력 yaw, 3D 추력을 켜고 끌 수 있는 인라인 setter입니다. `getUpwardsMotors`/`getForwardsMotors`는 축 방향에 따라 모터를 분류합니다.",
+          "tourOrder": 12
+        },
+        {
+          "title": "파라미터 핸들과 내부 상태",
+          "lineRange": [
+            135,
+            158
+          ],
+          "explanation": "로터별 9개 파라미터(위치 xyz, 축 xyz, CT, KM, tilt) 핸들을 배열로 보관하고, `updateParams()` 오버라이드에서 이를 읽어 `_geometry`를 갱신합니다. 로터 개수만 `DEFINE_PARAMETERS`로 바인딩하는데, `${i}` 형태의 인스턴스 파라미터는 매크로로 표현할 수 없기 때문입니다.",
+          "tourOrder": 12
+        }
+      ]
+    },
+    "src/modules/control_allocator/VehicleActuatorEffectiveness/ActuatorEffectivenessRotors.cpp": {
+      "overview": "로터(프로펠러) 기하 정보 — 위치, 추력 축, 추력 계수(CT), 모멘트 비(KM) — 를 파라미터에서 읽어 effectiveness 행렬(액추에이터 → 토크/추력 매핑)을 계산하는 구현 파일입니다. 멀티콥터·VTOL·틸트로터 등 여러 기체 타입의 effectiveness 클래스가 이 클래스를 재사용합니다. 투어 12단계 '로터 effectiveness 행렬'의 핵심 수식(thrust = ct·axis, moment = ct·(r×axis) − ct·km·axis)이 바로 이 파일에 있습니다.",
+      "sections": [
+        {
+          "title": "생성자와 파라미터 핸들 조회",
+          "lineRange": [
+            48,
+            83
+          ],
+          "explanation": "로터마다 `CA_ROTOR{i}_PX/PY/PZ`, `_CT`, `_KM` 같은 파라미터 이름을 `snprintf`로 조립해 `param_find`로 핸들을 미리 찾아 둡니다. 축(AX/AY/AZ)은 `AxisConfiguration::Configurable`일 때만, 틸트 인덱스는 `tilt_support`가 켜졌을 때만 조회하여 불필요한 파라미터 참조를 피합니다. 핸들 조회는 문자열 검색 비용이 있으므로 생성 시 한 번만 하고, 이후에는 `updateParams()`에서 값만 다시 읽습니다.",
+          "tourOrder": 12
+        },
+        {
+          "title": "updateParams: 기하 정보 갱신",
+          "lineRange": [
+            85,
+            127
+          ],
+          "explanation": "`CA_ROTOR_COUNT`를 `NUM_ROTORS_MAX`로 클램프한 뒤, 각 로터의 위치·축·계수를 `_geometry`에 채웁니다. 축은 설정 방식에 따라 파라미터 값, 고정 전방 `(1,0,0)`, 고정 상향 `(0,0,-1)` 중 하나가 됩니다(NED 좌표계라 위쪽이 -z). 틸트 파라미터는 1부터 시작하는 값을 받아 `-1`을 빼 0 기반 인덱스로 바꾸며, `-1`은 '틸트 없음'을 의미합니다.",
+          "tourOrder": 12
+        },
+        {
+          "title": "addActuators: 행렬에 모터 추가",
+          "lineRange": [
+            129,
+            142
+          ],
+          "explanation": "현재 선택된 effectiveness 행렬에 로터 열을 추가하고 `actuatorsAdded(MOTORS, n)`으로 개수를 기록합니다. 이미 서보가 추가되어 있으면 에러를 내고 실패하는데, 액추에이터 순서가 '모터 먼저, 서보 나중'이라는 규약을 강제하기 위함입니다.",
+          "tourOrder": 12
+        },
+        {
+          "title": "computeEffectivenessMatrix 핵심 수식",
+          "lineRange": [
+            144,
+            205
+          ],
+          "explanation": "각 로터에 대해 축을 정규화(길이 0이면 해당 로터 무시)하고, 추력 `ct * axis`와 모멘트 `ct * position.cross(axis) - ct * km * axis`를 계산합니다. 앞 항은 팔 길이에 의한 롤/피치 토크, 뒤 항은 프로펠러 반토크에 의한 요 토크입니다. 결과는 행렬의 0~2행(모멘트)과 3~5행(추력)에 열 단위로 채워집니다. `propeller_torque_disabled` 플래그들로 KM을 0으로 만들 수 있으며, 위로 향하지 않는 로터만 선택적으로 끌 수도 있습니다. 반환값은 처리한 액추에이터 수로, `NUM_ACTUATORS` 한도를 넘으면 중단합니다.",
+          "tourOrder": 12
+        },
+        {
+          "title": "특수 케이스: 요·3D 추력 비활성화",
+          "lineRange": [
+            207,
+            225
+          ],
+          "explanation": "`yaw_by_differential_thrust_disabled`이면 요 행(2행)을 0으로 만들어 요 제어를 틸트 등 다른 수단에 맡깁니다. `three_dimensional_thrust_disabled`는 틸트로터 전용 처리로, 3D 추력 벡터 대신 크기를 z 성분(-ct)에만 넣습니다. 주석에 따르면 3D 추력과 집단 틸트를 할당기가 독립적으로 동시에 풀 수 없기 때문입니다.",
+          "tourOrder": 12
+        },
+        {
+          "title": "틸트에 따른 축 갱신",
+          "lineRange": [
+            227,
+            257
+          ],
+          "explanation": "`updateAxisFromTilts`는 집단 틸트 제어값(-1~1)을 각 틸트 서보의 min/max 각도 사이로 선형 보간하고, `tiltedAxis`로 로터 축을 다시 계산합니다. 틸트에 연결되지 않은 모터는 비트마스크로 모아 반환합니다. 입력이 NaN이면 -1로 대체해 안전한 기본값을 씁니다. `tiltedAxis`는 상향 축 `(0,0,-1)`을 오일러각(피치 = -tilt_angle, 요 = tilt_direction)으로 회전시킨 결과입니다.",
+          "tourOrder": 12
+        },
+        {
+          "title": "모터 분류 비트마스크",
+          "lineRange": [
+            259,
+            298
+          ],
+          "explanation": "`getMotors`, `getUpwardsMotors`, `getForwardsMotors`는 로터 인덱스를 비트로 표현한 `ActuatorBitmask`를 돌려줍니다. 상향/전방 판정은 축 성분에 대한 단순 임계값(예: |x|,|y| < 0.1 그리고 z < -0.5)으로 합니다. VTOL처럼 비행 단계에 따라 특정 모터 그룹을 끄거나 구분해야 하는 상위 클래스가 이 정보를 사용합니다.",
+          "tourOrder": 12
+        },
+        {
+          "title": "getEffectivenessMatrix 진입점",
+          "lineRange": [
+            300,
+            309
+          ],
+          "explanation": "`ActuatorEffectiveness` 인터페이스 구현으로, 외부 갱신 사유가 없으면(`NO_EXTERNAL_UPDATE`) false를 반환해 행렬 재계산을 건너뜁니다. 파라미터 변경 등 갱신 사유가 있을 때만 `addActuators`를 호출하므로 매 주기 불필요한 행렬 계산을 피합니다.",
+          "tourOrder": 12
+        }
+      ]
+    },
+    "src/modules/control_allocator/VehicleActuatorEffectiveness/ActuatorEffectivenessMCTilt.hpp": {
+      "overview": "틸트 가능한 로터를 가진 멀티콥터(MC Tilt)용 effectiveness 클래스 선언입니다. 로터 부분은 `ActuatorEffectivenessRotors`, 틸트 서보 부분은 `ActuatorEffectivenessTilts`를 멤버로 조합(composition)하여 하나의 행렬을 구성합니다. 투어 12단계에서 로터 effectiveness가 다른 기체 타입에서 어떻게 재사용되는지 보여주는 예시입니다.",
+      "sections": [
+        {
+          "title": "include와 다중 상속",
+          "lineRange": [
+            34,
+            44
+          ],
+          "explanation": "`ModuleParams`(파라미터 트리)와 `ActuatorEffectiveness`(할당기 인터페이스)를 동시에 상속합니다. 생성자는 부모 `ModuleParams`를 받아 하위 객체들의 파라미터가 함께 갱신되도록 합니다.",
+          "tourOrder": 12
+        },
+        {
+          "title": "인터페이스 오버라이드",
+          "lineRange": [
+            46,
+            63
+          ],
+          "explanation": "할당 방식으로 `SEQUENTIAL_DESATURATION`을, 롤/피치/요 정규화를 true로 지정합니다. `updateSetpoint`는 할당 결과에 틸트 오프셋 등을 반영하기 위한 후처리 훅이고, `getUnallocatedControl`은 할당되지 못한 제어량(포화)을 상태 메시지에 보고합니다. 구현은 별도 .cpp에 있으며 이 헤더에는 선언만 있습니다.",
+          "tourOrder": 12
+        },
+        {
+          "title": "조합된 멤버와 포화 플래그",
+          "lineRange": [
+            65,
+            77
+          ],
+          "explanation": "`_mc_rotors`와 `_tilts`를 멤버로 보유하고, `_first_tilt_idx`로 행렬에서 틸트 서보가 시작되는 열 위치를 기억합니다. `YawTiltSaturationFlags`는 틸트를 이용한 요 제어가 양/음 방향으로 포화되었는지 기록하여 상위 제어기의 적분기 와인드업 방지 등에 쓰일 수 있도록 합니다.",
+          "tourOrder": 12
+        }
+      ]
+    },
+    "src/modules/control_allocator/VehicleActuatorEffectiveness/ActuatorEffectivenessRotorsTest.cpp": {
+      "overview": "`ActuatorEffectivenessRotors`의 정적 함수 `computeEffectivenessMatrix`와 `tiltedAxis`를 검증하는 GoogleTest 단위 테스트입니다. 쿼드로터 X, 헥사로터 X 기하에 대한 기대 행렬과 틸트 각도별 축 방향을 손으로 계산한 값과 비교합니다. 투어 12단계의 수식을 구체적인 숫자로 확인할 수 있는 좋은 학습 자료입니다.",
+      "sections": [
+        {
+          "title": "쿼드로터 X 테스트",
+          "lineRange": [
+            47,
+            86
+          ],
+          "explanation": "4개 로터를 (±1, ±1) 위치에 상향 축으로 배치하고 KM 부호를 대각 쌍끼리 같게 설정합니다(회전 방향 반대). 기대 행렬에서 0~1행은 위치의 외적에서 나온 롤/피치 토크, 2행은 KM 값 그대로의 요 토크, 5행은 -1(상향 추력, NED에서 음수)입니다. x/y 추력 행(3~4행)이 모두 0인 것은 수평 추력이 없는 일반 멀티콥터의 특징입니다.",
+          "tourOrder": 12
+        },
+        {
+          "title": "헥사로터 X 테스트",
+          "lineRange": [
+            88,
+            137
+          ],
+          "explanation": "반지름 0.5의 원 위에 6개 로터를 배치(0.43 ≈ 0.5·cos30°)해 같은 수식을 검증합니다. 롤 토크 행에는 y 좌표의 음수, 피치 토크 행에는 x 좌표가 나타나는 것을 확인할 수 있어 `position.cross(axis)`의 결과를 직관적으로 이해하는 데 도움이 됩니다.",
+          "tourOrder": 12
+        },
+        {
+          "title": "tiltedAxis 테스트",
+          "lineRange": [
+            139,
+            168
+          ],
+          "explanation": "틸트 0이면 상향 `(0,0,-1)`, +90°이면 전방 `(1,0,0)`, -90°이면 후방, 45°이면 대각 방향임을 확인합니다. 틸트 방향을 90°로 주면 회전 평면이 y축으로 바뀌어 `(0,±1,0)`이 됩니다. 틸트로터 기체에서 서보 각도와 추력 방향의 관계를 검증하는 테스트입니다.",
+          "tourOrder": 12
+        }
+      ]
+    },
+    "src/modules/land_detector/LandDetector.h": {
+      "overview": "모든 기체 타입별 착륙 감지기의 공통 기반 클래스 `LandDetector`를 선언합니다. `ModuleBase`(모듈 수명주기), `ModuleParams`(파라미터), `ScheduledWorkItem`(work queue 실행)을 상속하며, 하위 클래스가 오버라이드할 가상 함수(`_get_landed_state` 등)와 히스테리시스 객체, uORB 구독/발행을 정의합니다. 투어 13단계 '착륙 감지와 피드백'에서 템플릿 메서드 패턴의 뼈대 역할을 합니다.",
+      "sections": [
+        {
+          "title": "include와 uORB 토픽",
+          "lineRange": [
+            43,
+            70
+          ],
+          "explanation": "히스테리시스 유틸리티, perf 카운터, work queue, uORB 구독/발행 헤더와 사용하는 토픽 헤더(armed, 가속도, 각속도, IMU 상태, 지역 위치, 기체 상태 등)를 가져옵니다. `time_literals`로 `1_s`, `50_ms` 같은 시간 리터럴을 쓸 수 있게 합니다. 모듈 관련 헤더가 중복 include되어 있지만 `#pragma once` 덕분에 문제는 없습니다."
+        },
+        {
+          "title": "공개 인터페이스",
+          "lineRange": [
+            72,
+            100
+          ],
+          "explanation": "`ModuleBase` 규약에 따라 `task_spawn`, `custom_command`, `print_usage`, `print_status`를 노출합니다. `start()`는 스케줄링과 콜백 등록을 시작하는 진입점입니다. `desc`라는 정적 `Descriptor`가 모듈 명령 처리 함수들을 묶습니다.",
+          "tourOrder": 13
+        },
+        {
+          "title": "하위 클래스용 가상 훅",
+          "lineRange": [
+            102,
+            144
+          ],
+          "explanation": "`_get_landed_state()`만 순수 가상이고, 나머지(`_get_maybe_landed_state`, `_get_ground_contact_state`, `_get_freefall_state`, `_get_ground_effect_state` 및 각종 진단 플래그)는 기본값 false를 반환합니다. 기반 클래스의 `Run()`이 흐름을 고정하고 기체별 판정 로직만 하위 클래스가 채우는 템플릿 메서드 패턴입니다.",
+          "tourOrder": 13
+        },
+        {
+          "title": "히스테리시스와 공유 상태",
+          "lineRange": [
+            146,
+            159
+          ],
+          "explanation": "각 감지 상태마다 `systemlib::Hysteresis`를 둬서 조건이 일정 시간 유지되어야 상태가 바뀌도록 합니다. 초기값은 landed/maybe_landed/ground_contact가 true(전원 투입 시 지상에 있다고 가정), freefall/ground_effect는 false입니다. 지역 위치·기체 상태·가속도·각속도·armed 상태는 하위 클래스가 판정에 쓰도록 protected로 공유합니다.",
+          "tourOrder": 13
+        },
+        {
+          "title": "private 상태와 구독",
+          "lineRange": [
+            161,
+            198
+          ],
+          "explanation": "발행할 `vehicle_land_detected` 메시지, 이륙 시각과 누적 비행 시간, 마지막 움직임 감지 시각을 보관합니다. `vehicle_local_position`만 `SubscriptionCallbackWorkItem`으로 구독해 새 위치 추정이 도착할 때 `Run()`이 깨어나게 하고, 나머지는 폴링 방식입니다. 누적 비행 시간은 64비트 값을 32비트 파라미터 두 개(`LND_FLIGHT_T_HI/LO`)로 나눠 저장합니다.",
+          "tourOrder": 13
+        }
+      ]
+    },
+    "src/modules/land_detector/LandDetector.cpp": {
+      "overview": "`LandDetector` 기반 클래스의 구현으로, 주기 실행 루프 `Run()`에서 센서 토픽을 갱신하고 하위 클래스의 판정 함수 결과를 히스테리시스에 넣어 최종 착륙 상태를 `vehicle_land_detected` 토픽으로 발행합니다. 이륙/착지 시점을 추적해 누적 비행 시간을 파라미터에 저장하고, IMU 진동 지표로 '정지(at_rest)' 상태도 판단합니다. 투어 13단계에서 착륙 감지 결과가 다른 모듈로 피드백되는 경로의 출발점입니다.",
+      "sections": [
+        {
+          "title": "생성자·소멸자·start",
+          "lineRange": [
+            45,
+            76
+          ],
+          "explanation": "`nav_and_controllers` work queue에 스케줄 항목을 만들고, 발행 메시지의 초기값을 '지상에 착륙해 정지한 상태'로 설정합니다. `start()`는 50ms 지연 스케줄과 지역 위치 콜백 등록을 함께 수행해, 위치 토픽이 없더라도 최소 주기로 실행되게 합니다.",
+          "tourOrder": 13
+        },
+        {
+          "title": "Run: 파라미터와 토픽 갱신",
+          "lineRange": [
+            78,
+            123
+          ],
+          "explanation": "매 실행마다 50ms 백업 스케줄을 다시 걸어 콜백이 끊겨도 루프가 멈추지 않도록 합니다. 파라미터가 바뀌었거나 첫 실행이면 공통·하위 클래스 파라미터를 갱신하고 32비트 두 개로 나뉜 비행 시간을 64비트로 합칩니다. 각속도가 3°/s를 넘으면 움직임 감지 시각을 기록하며, 마지막에 `_update_topics()`로 하위 클래스 전용 토픽 갱신을 위임합니다.",
+          "tourOrder": 13
+        },
+        {
+          "title": "히스테리시스 평가",
+          "lineRange": [
+            125,
+            141
+          ],
+          "explanation": "하위 클래스의 `_get_*_state()` 결과를 각 히스테리시스에 넣고 필터링된 상태를 읽습니다. 호출 순서(freefall → ground_contact → maybe_landed → landed)가 중요한데, 뒤 단계 판정이 앞 단계 히스테리시스 상태를 참조하기 때문입니다. `at_rest`는 landed이면서 진동·회전이 없을 때만 true입니다.",
+          "tourOrder": 13
+        },
+        {
+          "title": "조건부 발행과 이륙 시각",
+          "lineRange": [
+            143,
+            171
+          ],
+          "explanation": "결과가 바뀌었거나 마지막 발행 후 1초가 지났을 때만 메시지를 발행해 버스 부하를 줄이면서도 주기적 heartbeat를 보장합니다. landed → !landed 전이에서 이륙 시각을 한 번만 기록하고, 진단용 플래그(in_descend, has_low_throttle 등)도 함께 채워 보냅니다.",
+          "tourOrder": 13
+        },
+        {
+          "title": "비행 시간 누적 저장",
+          "lineRange": [
+            173,
+            198
+          ],
+          "explanation": "착지 시점이 아니라 disarm 전이(이전 armed → 현재 disarmed)에서 비행 시간을 누적합니다. 주석대로 파라미터 저장은 armed 상태가 아닐 때 한 번에 하는 것이 안전하기 때문입니다. `commit_no_notification`으로 다른 모듈에 파라미터 변경 알림을 보내지 않고 저장하며, 종료 요청 시 스케줄을 해제하고 정리합니다.",
+          "tourOrder": 13
+        },
+        {
+          "title": "UpdateVehicleAtRest: 진동 기반 정지 판정",
+          "lineRange": [
+            200,
+            247
+          ],
+          "explanation": "선택된 자이로가 바뀌면 최대 4개의 `vehicle_imu_status` 인스턴스를 뒤져 같은 device id를 가진 인스턴스로 구독을 전환합니다. 자이로/가속도 진동 지표가 임계값을 넘으면 움직임으로 간주하고, 마지막 움직임 이후 1초가 지나야 `_at_rest`가 true가 됩니다.",
+          "tourOrder": 13
+        }
+      ]
+    },
+    "src/modules/land_detector/MulticopterLandDetector.cpp": {
+      "overview": "멀티콥터 전용 착륙 감지 로직으로, 파일 머리 주석에 설명된 3단계 상태(ground_contact → maybe_landed → landed)를 구현합니다. 추력 setpoint, 수직/수평 속도, 각속도, 거리 센서, hover thrust 추정치를 조합하여 각 단계를 판정합니다. 투어 13단계에서 위치 제어기(추력)와 착륙 감지기가 서로 피드백하는 구체적인 방식을 보여줍니다.",
+      "sections": [
+        {
+          "title": "3단계 상태 설명과 include",
+          "lineRange": [
+            34,
+            74
+          ],
+          "explanation": "머리 주석이 알고리즘 전체 설계를 요약합니다: 수직 이동이 없고 추력이 낮으면 ground_contact, 여기에 수평/회전 운동이 없고 추력이 더 낮으면 maybe_landed, 그 상태가 충분히 유지되면 landed입니다. 조건 하나라도 깨지면 즉시 해당 상태를 벗어난다는 점도 명시되어 있습니다.",
+          "tourOrder": 13
+        },
+        {
+          "title": "생성자: 외부 파라미터와 히스테리시스",
+          "lineRange": [
+            76,
+            85
+          ],
+          "explanation": "위치 제어 모듈의 파라미터(`MPC_THR_MIN`, `MPC_THR_HOVER`, `MPC_LAND_SPEED` 등)의 핸들을 직접 조회합니다. 최소 추력 8초 히스테리시스와 300ms 자유낙하 히스테리시스를 설정합니다.",
+          "tourOrder": 13
+        },
+        {
+          "title": "_update_topics: 입력 갱신과 감지 시간 조정",
+          "lineRange": [
+            87,
+            136
+          ],
+          "explanation": "추력 setpoint(z 성분 부호 반전으로 상향 추력), 제어 모드, 유효한 hover thrust 추정치, 이륙 상태를 갱신합니다. 거리 센서가 사용 가능한 기체인데 현재 거리 값이 유효하지 않으면(지면에서 멀다는 의미) 감지 시간을 1초에서 3초로 늘려 오탐을 줄입니다. 각 히스테리시스에 이 시간의 1/3씩 배분합니다.",
+          "tourOrder": 13
+        },
+        {
+          "title": "_update_params: 파라미터 일관성 검사",
+          "lineRange": [
+            138,
+            156
+          ],
+          "explanation": "`LNDMC_Z_VEL_MAX`가 착륙/크롤 속도의 1/1.2보다 크면 착륙 하강 중에도 '수직 이동 없음'으로 판정될 위험이 있으므로, 에러를 출력하고 값을 자동으로 낮춰 저장합니다. 모듈 간 파라미터 의존성을 런타임에 강제하는 예입니다.",
+          "tourOrder": 13
+        },
+        {
+          "title": "자유낙하 판정",
+          "lineRange": [
+            158,
+            162
+          ],
+          "explanation": "비력(specific force)의 크기가 2 m/s² 미만이면 자유낙하로 봅니다. 지상이나 호버 중에는 약 9.8 m/s²이 측정되므로 간단하지만 효과적인 기준입니다.",
+          "tourOrder": 13
+        },
+        {
+          "title": "ground contact 판정",
+          "lineRange": [
+            164,
+            265
+          ],
+          "explanation": "수직 속도(vz, 없으면 z_deriv)가 임계값 이하이고, 수평 속도가 작고, 추력이 '최소~호버 사이 30%(hover 추정이 유효하면 60%)' 이하일 때 접지로 봅니다. 이미 landed 상태면 임계값을 2.5배로 넓혀 지상 추정 노이즈로 인한 오탐을 막습니다. 속도 제어 모드에서는 하강 명령이 있어야만 접지로 인정하며, 추력 setpoint가 1초 이상 갱신되지 않으면(Offboard direct actuator 등) 추력 기반 판정을 의도적으로 끕니다. disarm 상태면 항상 true입니다.",
+          "tourOrder": 13
+        },
+        {
+          "title": "maybe landed 판정",
+          "lineRange": [
+            267,
+            308
+          ],
+          "explanation": "더 엄격한 추력 기준(속도 제어 시 최소~호버 10%, 수동 시 수동 최소 추력+0.01)과 롤/피치 각속도 한계(`LNDMC_ROT_MAX`)를 적용합니다. 수직 속도 추정이 있으면 ground_contact 히스테리시스를, 없으면 8초간 최소 추력 유지를 대체 조건으로 사용합니다. 자유낙하 중이면 false입니다.",
+          "tourOrder": 13
+        },
+        {
+          "title": "landed·지면효과·근접 판정",
+          "lineRange": [
+            310,
+            333
+          ],
+          "explanation": "`_get_landed_state`는 maybe_landed 히스테리시스가 유지되면 landed로 판정합니다. 지면효과 상태는 하강 중이거나, 지면효과 고도 아래에서 비행 중이거나, 이륙 램프업 중일 때 true이며, EKF 등이 기압 고도 오차를 보정하는 데 쓰입니다. `_is_close_to_ground`는 거리 센서 값이 1m 미만인지만 봅니다.",
+          "tourOrder": 13
+        }
+      ]
+    },
+    "src/modules/land_detector/VtolLandDetector.h": {
+      "overview": "VTOL 기체용 착륙 감지기 선언으로, `MulticopterLandDetector`를 상속해 호버(멀티콥터) 모드에서는 MC 로직을 재사용합니다. 파일 주석에 따르면 고정익 모드에서는 착륙 판정이 armed 상태와 1:1로 연결됩니다. 투어 13단계에서 상속 계층을 통한 기체별 특화 방식을 보여줍니다.",
+      "sections": [
+        {
+          "title": "파일 설명과 include",
+          "lineRange": [
+            34,
+            47
+          ],
+          "explanation": "VTOL은 MC 감지기를 호버에서 사용하고, 고정익에서는 armed 상태로 착륙을 판단한다는 설계를 요약합니다. 기반이 되는 `MulticopterLandDetector.h`를 포함합니다.",
+          "tourOrder": 13
+        },
+        {
+          "title": "VtolLandDetector 클래스",
+          "lineRange": [
+            48,
+            64
+          ],
+          "explanation": "`_update_topics`, `_get_landed_state`, `_get_maybe_landed_state`, `_get_freefall_state` 네 개만 오버라이드합니다. ground contact 판정 등 나머지는 MC 구현을 그대로 물려받으므로, 차이가 나는 부분만 덮어쓰는 최소 오버라이드 구조입니다. 구현은 별도 .cpp 파일에 있습니다.",
+          "tourOrder": 13
+        }
+      ]
+    },
+    "src/modules/land_detector/land_detector_params_mc.yaml": {
+      "overview": "멀티콥터 착륙 감지기가 사용하는 `LNDMC_*` 파라미터를 정의하는 YAML입니다. 빌드 시 이 파일로부터 파라미터 메타데이터와 C++ 접근 코드가 생성됩니다. 투어 13단계에서 `MulticopterLandDetector.cpp`의 임계값들이 어디서 오는지 보여줍니다.",
+      "sections": [
+        {
+          "title": "모듈·그룹 헤더",
+          "lineRange": [
+            1,
+            4
+          ],
+          "explanation": "`module_name`과 파라미터 그룹(`Land Detector`)을 지정합니다. 그룹은 지상국(QGroundControl) 등에서 파라미터를 분류하는 데 사용됩니다.",
+          "tourOrder": 13
+        },
+        {
+          "title": "LNDMC_Z_VEL_MAX",
+          "lineRange": [
+            5,
+            17
+          ],
+          "explanation": "착륙 판정용 수직 속도 임계값(기본 0.25 m/s)입니다. 설명대로 `MPC_LAND_SPEED`/`MPC_LAND_CRWL`보다 작아야 하며, 이는 `MulticopterLandDetector::_update_params()`의 자동 검사로 강제됩니다.",
+          "tourOrder": 13
+        },
+        {
+          "title": "수평 속도와 회전 한계",
+          "lineRange": [
+            18,
+            34
+          ],
+          "explanation": "`LNDMC_XY_VEL_MAX`(1.5 m/s)는 landed 상태에서 허용되는 최대 수평 속도, `LNDMC_ROT_MAX`(20 deg/s)는 롤/피치 각속도 노름의 최대값입니다. 코드에서는 landed 상태일 때 회전 한계를 2.5배로 넓혀 사용합니다.",
+          "tourOrder": 13
+        },
+        {
+          "title": "LNDMC_ALT_GND 지면효과 고도",
+          "lineRange": [
+            35,
+            45
+          ],
+          "explanation": "이 높이 아래에서는 지면효과로 기압 고도 오차가 생긴다고 간주합니다(기본 2 m). 음수로 설정하면 지면효과 판정을 끄는데, 코드에서 `> 0` 조건으로 확인합니다.",
+          "tourOrder": 13
+        }
+      ]
+    },
+    "src/modules/mc_pos_control/Kconfig": {
+      "overview": "`mc_pos_control` 모듈을 보드 빌드에 포함할지 결정하는 Kconfig 정의입니다. 보드 설정 파일(`.px4board`)에서 이 심볼을 켜야 모듈이 컴파일됩니다. 투어 14단계 '모듈 빌드 구성'의 일부입니다.",
+      "sections": [
+        {
+          "title": "모듈 활성화 심볼",
+          "lineRange": [
+            1,
+            5
+          ],
+          "explanation": "`MODULES_MC_POS_CONTROL`은 기본값 n이므로 보드가 명시적으로 켜야 포함됩니다. 대부분의 PX4 모듈이 이 같은 패턴을 따릅니다.",
+          "tourOrder": 14
+        },
+        {
+          "title": "유저스페이스 실행 옵션",
+          "lineRange": [
+            7,
+            12
+          ],
+          "explanation": "`USER_MC_POS_CONTROL`은 메모리 보호(`BOARD_PROTECTED`)가 있는 NuttX 빌드에서 모듈을 커널이 아닌 유저스페이스 메모리에 배치할지 결정합니다. 두 조건이 모두 참일 때만 의미가 있으며 기본값은 y입니다.",
+          "tourOrder": 14
+        }
+      ]
+    },
+    "src/modules/mc_pos_control/CMakeLists.txt": {
+      "overview": "멀티콥터 위치 제어 모듈의 CMake 빌드 정의입니다. 하위 라이브러리(GotoControl, PositionControl, Takeoff)를 먼저 빌드하고, `px4_add_module`로 메인 모듈과 파라미터 YAML, 의존 라이브러리를 선언합니다. 투어 14단계에서 PX4 모듈이 어떻게 빌드 시스템에 등록되는지 보여줍니다.",
+      "sections": [
+        {
+          "title": "하위 라이브러리 추가",
+          "lineRange": [
+            34,
+            36
+          ],
+          "explanation": "`add_subdirectory`로 투어 9~10단계에서 본 GotoControl, PositionControl, Takeoff를 각각 독립 라이브러리로 빌드합니다. 제어 알고리즘을 별도 라이브러리로 분리하면 단위 테스트와 재사용이 쉬워집니다.",
+          "tourOrder": 14
+        },
+        {
+          "title": "px4_add_module 선언",
+          "lineRange": [
+            38,
+            63
+          ],
+          "explanation": "`MODULE`은 내부 타깃 이름, `MAIN`은 셸에서 실행할 명령 이름(`mc_pos_control`)입니다. `MODULE_CONFIG`에 나열된 YAML 파일들로부터 파라미터 정의가 생성되며, 위치 제어 게인·한계·이륙/착륙 등 기능별로 파일이 나뉘어 있습니다. `DEPENDS`는 하위 라이브러리와 공용 라이브러리(controllib, geo, SlewRate)를 링크합니다.",
+          "tourOrder": 14
+        }
+      ]
+    },
+    "src/modules/control_allocator/Kconfig": {
+      "overview": "`control_allocator` 모듈의 Kconfig 정의로, 모듈 포함 여부와 유저스페이스 배치, 헬리콥터 메인 로터 RPM 제어 기능 포함 여부를 설정합니다. 투어 14단계에서 기능 단위의 선택적 컴파일 예시로 등장합니다.",
+      "sections": [
+        {
+          "title": "모듈·유저스페이스 심볼",
+          "lineRange": [
+            1,
+            12
+          ],
+          "explanation": "`mc_pos_control`과 동일한 패턴으로, 기본 비활성 모듈 심볼과 메모리 보호 빌드용 유저스페이스 옵션을 정의합니다.",
+          "tourOrder": 14
+        },
+        {
+          "title": "헬리콥터 RPM 제어 옵션",
+          "lineRange": [
+            14,
+            19
+          ],
+          "explanation": "`CONTROL_ALLOCATOR_RPM_CONTROL`은 모듈이 켜져 있을 때만 선택 가능한 하위 기능입니다. 헬리콥터가 아닌 보드에서는 꺼 두어 플래시 사용량을 줄일 수 있도록 별도 심볼로 분리되어 있습니다.",
+          "tourOrder": 14
+        }
+      ]
+    },
+    "src/modules/navigator/CMakeLists.txt": {
+      "overview": "Navigator 모듈의 CMake 빌드 정의입니다. 지오펜스 회피와 미션 타당성 검사 라이브러리를 하위 디렉터리로 빌드하고, 미션·RTL·이착륙·로이터 등 모드 구현 소스를 모아 하나의 모듈로 등록합니다. 투어 14단계에서 Kconfig 옵션이 CMake 소스 목록에 영향을 주는 방식을 보여줍니다.",
+      "sections": [
+        {
+          "title": "하위 디렉터리와 테스트",
+          "lineRange": [
+            34,
+            39
+          ],
+          "explanation": "`GeofenceBreachAvoidance`와 `MissionFeasibility`를 별도 라이브러리로 빌드합니다. `BUILD_TESTING`이 켜진 경우에만 `test` 디렉터리를 추가해 펌웨어 빌드에는 테스트 코드가 들어가지 않게 합니다.",
+          "tourOrder": 14
+        },
+        {
+          "title": "소스 목록과 조건부 소스",
+          "lineRange": [
+            41,
+            63
+          ],
+          "explanation": "투어 2~5단계에서 본 navigator 모드 구현 파일들(mission, rtl_*, land, loiter, geofence 등)을 `NAVIGATOR_SOURCES`에 모읍니다. `CONFIG_MODE_NAVIGATOR_VTOL_TAKEOFF` Kconfig 심볼이 켜졌을 때만 `vtol_takeoff.cpp`를 추가하여, 보드 설정에 따라 기능을 선택적으로 컴파일합니다.",
+          "tourOrder": 14
+        },
+        {
+          "title": "px4_add_module 선언",
+          "lineRange": [
+            65,
+            84
+          ],
+          "explanation": "`navigator` 명령으로 실행되는 모듈을 등록하고, 지오펜스·미션·RTL·정밀착륙 등의 파라미터 YAML을 `MODULE_CONFIG`로 연결합니다. `DEPENDS`에는 미션 저장용 `dataman_client`, ADS-B, 모션 플래닝, RTL 시간 추정기 등 navigator가 사용하는 라이브러리가 나열되어 있습니다.",
+          "tourOrder": 14
+        }
+      ]
+    },
+    "src/modules/control_allocator/VehicleActuatorEffectiveness/ActuatorEffectivenessControlSurfaces.cpp": {
+      "overview": "고정익 조종면(에일러론, 엘리베이터, 러더, 플랩, 스포일러 등)의 파라미터(CA_SV_CS*)를 읽어 토크 유효성 행렬에 추가하고, 플랩/스포일러 slew-rate 적용 및 launch lock을 처리하는 구현.",
+      "sections": []
+    },
+    "src/modules/control_allocator/VehicleActuatorEffectiveness/ActuatorEffectivenessControlSurfaces.hpp": {
+      "overview": "조종면 유형별 토크 계수와 트림, 플랩/스포일러 스케일을 보관하고 유효성 행렬에 조종면 액추에이터를 추가하는 ActuatorEffectivenessControlSurfaces 클래스 선언.",
+      "sections": []
+    },
+    "src/modules/control_allocator/VehicleActuatorEffectiveness/ActuatorEffectivenessCustom.cpp": {
+      "overview": "사용자 정의 기체용 유효성 구현으로, 로터와 조종면(토크 액추에이터)을 하나의 행렬에 결합하고 조종면 트림을 setpoint에 반영한다.",
+      "sections": []
+    },
+    "src/modules/control_allocator/VehicleActuatorEffectiveness/ActuatorEffectivenessCustom.hpp": {
+      "overview": "로터(_motors)와 조종면(_torque)을 조합하는 사용자 정의 기체용 ActuatorEffectivenessCustom 클래스 선언.",
+      "sections": []
+    },
+    "src/modules/control_allocator/VehicleActuatorEffectiveness/ActuatorEffectivenessFixedWing.cpp": {
+      "overview": "고정익 기체용 유효성 구현으로, 추진 로터와 조종면으로 행렬을 구성하고 setpoint 단계에서 트림·플랩·스포일러 등 보조 제어를 할당한다.",
+      "sections": []
+    },
+    "src/modules/control_allocator/VehicleActuatorEffectiveness/ActuatorEffectivenessFixedWing.hpp": {
+      "overview": "로터와 조종면을 멤버로 갖는 고정익용 ActuatorEffectivenessFixedWing 클래스 선언.",
+      "sections": []
+    },
+    "src/modules/control_allocator/VehicleActuatorEffectiveness/ActuatorEffectivenessMCTilt.cpp": {
+      "overview": "틸트 가능한 로터를 가진 멀티콥터용 유효성 구현으로, 틸트 서보로 로터 축을 갱신하고 yaw 제어를 틸트 서보에 배분하며 미할당 제어량을 보고한다.",
+      "sections": []
+    },
+    "src/modules/control_allocator/VehicleActuatorEffectiveness/ActuatorEffectivenessMultirotor.cpp": {
+      "overview": "일반 멀티콥터용 유효성 구현으로, CA_ROTOR* 파라미터 기반 로터 기하로부터 유효성 행렬을 계산한다.",
+      "sections": []
+    },
+    "src/modules/control_allocator/VehicleActuatorEffectiveness/ActuatorEffectivenessSpacecraft.cpp": {
+      "overview": "우주선(추력기 기반)용 유효성 구현으로, 추력기를 로터 모델로 표현해 3차원 추력 행렬을 계산하고 setpoint를 전달한다.",
+      "sections": []
+    },
+    "src/modules/control_allocator/VehicleActuatorEffectiveness/ActuatorEffectivenessSpacecraft.hpp": {
+      "overview": "추력기를 ActuatorEffectivenessRotors로 모델링하는 우주선용 ActuatorEffectivenessSpacecraft 클래스 선언.",
+      "sections": []
+    },
+    "src/modules/control_allocator/VehicleActuatorEffectiveness/ActuatorEffectivenessStandardVTOL.cpp": {
+      "overview": "Standard VTOL(호버용 로터 + 전진 추진기 + 조종면)용 유효성 구현으로, 두 개의 행렬을 구성하고 비행 단계(호버/전환/전진)에 따라 모터·조종면 사용을 전환한다.",
+      "sections": []
+    },
+    "src/modules/control_allocator/VehicleActuatorEffectiveness/ActuatorEffectivenessStandardVTOL.hpp": {
+      "overview": "멀티콥터용·고정익용 두 개의 유효성 행렬을 사용하는 Standard VTOL용 ActuatorEffectivenessStandardVTOL 클래스 선언.",
+      "sections": []
+    },
+    "src/modules/control_allocator/VehicleActuatorEffectiveness/ActuatorEffectivenessTailsitterVTOL.cpp": {
+      "overview": "테일시터 VTOL용 유효성 구현으로, 로터와 조종면 행렬을 구성하고 비행 단계에 따라 조종면 사용과 보조 제어(플랩/스포일러)를 처리한다.",
+      "sections": []
+    },
+    "src/modules/control_allocator/VehicleActuatorEffectiveness/ActuatorEffectivenessTailsitterVTOL.hpp": {
+      "overview": "로터와 조종면을 조합하는 테일시터 VTOL용 ActuatorEffectivenessTailsitterVTOL 클래스 선언.",
+      "sections": []
+    },
+    "src/modules/control_allocator/VehicleActuatorEffectiveness/ActuatorEffectivenessTiltrotorVTOL.cpp": {
+      "overview": "틸트로터 VTOL용 유효성 구현으로, 틸트 서보 각도에 따라 로터 축을 갱신하고, 전환 중 collective tilt를 덮어쓰며, 비행 단계별로 모터 정지·yaw 배분·throttle spoolup을 관리한다.",
+      "sections": []
+    },
+    "src/modules/control_allocator/VehicleActuatorEffectiveness/ActuatorEffectivenessTiltrotorVTOL.hpp": {
+      "overview": "로터, 조종면, 틸트 서보를 결합하고 collective tilt·hover thrust 상태를 관리하는 틸트로터 VTOL용 ActuatorEffectivenessTiltrotorVTOL 클래스 선언.",
+      "sections": []
+    },
+    "src/modules/control_allocator/VehicleActuatorEffectiveness/ActuatorEffectivenessTilts.cpp": {
+      "overview": "틸트 서보 파라미터(CA_SV_TL*)를 읽어 각도 범위와 연결된 로터 정보를 저장하고, 로터 기하로부터 틸트의 yaw 토크 부호를 계산하는 구현.",
+      "sections": []
+    },
+    "src/modules/control_allocator/VehicleActuatorEffectiveness/ActuatorEffectivenessTilts.hpp": {
+      "overview": "틸트 서보 설정(최소/최대 각도, 방향, 제어 유형)과 yaw 토크 부호를 관리하는 ActuatorEffectivenessTilts 클래스 선언.",
+      "sections": []
+    },
+    "src/modules/control_allocator/VehicleActuatorEffectiveness/ActuatorEffectivenessUUV.cpp": {
+      "overview": "무인 수중체(UUV)용 유효성 구현으로, 추력기를 로터 모델로 표현해 3차원 추력 유효성 행렬을 계산한다.",
+      "sections": []
+    },
+    "src/modules/control_allocator/VehicleActuatorEffectiveness/ActuatorEffectivenessUUV.hpp": {
+      "overview": "추력기를 ActuatorEffectivenessRotors로 모델링하는 수중체용 ActuatorEffectivenessUUV 클래스 선언.",
+      "sections": []
+    },
+    "src/modules/navigator/MissionFeasibility/FeasibilityChecker.cpp": {
+      "overview": "미션 아이템을 하나씩 검사하는 FeasibilityChecker의 구현으로, 이륙/착륙 패턴, 고정익 착륙 접근, 첫 웨이포인트 거리, 웨이포인트 간 거리, 기체 유형 적합성 등을 판정한다.",
+      "sections": []
+    },
+    "src/modules/navigator/land.h": {
+      "overview": "MissionBlock을 상속하는 Land 내비게이터 모드 클래스 선언.",
+      "sections": []
+    },
+    "src/modules/navigator/loiter.h": {
+      "overview": "MissionBlock과 ModuleParams를 상속하는 Loiter 내비게이터 모드 클래스 선언.",
+      "sections": []
+    },
+    "src/modules/navigator/mission.h": {
+      "overview": "MissionBase를 상속하여 자동 미션 실행 모드를 정의하는 Mission 클래스 선언.",
+      "sections": []
+    },
+    "src/modules/navigator/mission_base.cpp": {
+      "overview": "미션 기반 모드의 공통 로직 구현: dataman 캐시, 미션 갱신/전진, 점프 처리, 착륙/착륙 중단, heading 갱신, 캐시된 짐벌·카메라 아이템 재생, 홈 고도 변경 대응 등을 처리한다.",
+      "sections": []
+    },
+    "src/modules/navigator/mission_feasibility_checker.cpp": {
+      "overview": "dataman에서 미션 아이템을 읽어 FeasibilityChecker로 검사하고 지오펜스 위반 여부를 확인하는 미션 실행 가능성 검사 래퍼 구현.",
+      "sections": []
+    },
+    "src/modules/navigator/mission_feasibility_checker.h": {
+      "overview": "Navigator와 dataman 클라이언트를 사용하여 미션 전체의 실행 가능성을 검사하는 MissionFeasibilityChecker 클래스 선언.",
+      "sections": []
+    },
+    "src/modules/navigator/precland.cpp": {
+      "overview": "정밀 착륙(Precision Landing) 모드를 구현하며, landing_target_pose 기반으로 시작→수평 접근→목표 위 하강→최종 접근→탐색→fallback 상태 기계를 실행한다.",
+      "sections": []
+    },
+    "src/modules/navigator/precland.h": {
+      "overview": "정밀 착륙 모드 클래스 PrecLand와 상태(PrecLandState), 모드(PrecLandMode) 열거형 및 관련 파라미터를 선언하는 헤더.",
+      "sections": []
+    },
+    "src/modules/navigator/rtl.cpp": {
+      "overview": "RTL(Return-To-Launch) 모드의 최상위 조정자를 구현한다. 홈/안전점/미션 착륙 중 최적 목적지와 RTL 유형을 선택하고, 귀환 고도 계산 및 남은 시간 추정을 퍼블리시한다.",
+      "sections": []
+    },
+    "src/modules/navigator/rtl_base.h": {
+      "overview": "미션 기반 RTL 전략들의 공통 추상 베이스 RtlBase를 정의하며, MissionBase를 확장해 귀환 시간 추정과 RTL 고도 설정 인터페이스를 제공한다.",
+      "sections": []
+    },
+    "src/modules/navigator/rtl_direct.h": {
+      "overview": "RtlDirect 클래스와 RTL 단계(RTLState) 열거형, 목적지/착륙 접근 데이터 및 uORB 구독을 선언하는 헤더.",
+      "sections": []
+    },
+    "src/modules/navigator/rtl_direct_mission_land.cpp": {
+      "overview": "미션의 착륙 시퀀스(DO_LAND_START)로 직접 이동해 미션 착륙을 수행하는 RTL 전략을 구현하며, 필요 시 상승 후 귀환하고 남은 시간을 추정한다.",
+      "sections": []
+    },
+    "src/modules/navigator/rtl_direct_mission_land.h": {
+      "overview": "RtlDirectMissionLand 클래스(RtlBase 파생)를 선언하는 헤더로, 미션 착륙 시작점으로 직행하는 RTL 전략의 인터페이스를 정의한다.",
+      "sections": []
+    },
+    "src/modules/navigator/rtl_mission_fast.cpp": {
+      "overview": "미션 경로를 정방향으로 따라가되 웨이포인트에서 대기하지 않고 빠르게 착륙 지점까지 진행하는 RTL 전략을 구현한다.",
+      "sections": []
+    },
+    "src/modules/navigator/rtl_mission_fast.h": {
+      "overview": "RtlMissionFast 클래스(RtlBase 파생)를 선언하는 헤더로, 정방향 빠른 미션 RTL의 인터페이스를 정의한다.",
+      "sections": []
+    },
+    "src/modules/navigator/rtl_mission_fast_reverse.cpp": {
+      "overview": "미션 경로를 역방향으로 빠르게 되짚어 홈으로 귀환하고 착륙(VTOL 전환 포함)을 처리하는 RTL 전략을 구현한다.",
+      "sections": []
+    },
+    "src/modules/navigator/rtl_mission_fast_reverse.h": {
+      "overview": "RtlMissionFastReverse 클래스(RtlBase 파생)를 선언하는 헤더로, 역방향 미션 RTL의 인터페이스와 착륙 처리 함수를 정의한다.",
+      "sections": []
+    },
+    "src/modules/navigator/safe_point_land.hpp": {
+      "overview": "안전점 착륙 접근 경로를 표현하는 loiter_point_s와 land_approaches_s 구조체를 정의하며, 접근 경로 유효성 검사와 최대 로이터 원 거리 계산 헬퍼를 제공한다.",
+      "sections": []
+    },
+    "src/modules/navigator/takeoff.cpp": {
+      "overview": "Takeoff 모드를 구현하며, 이륙 위치/고도를 설정하고 이륙 완료 후 로이터 전환 및 미션 결과 처리를 수행한다.",
+      "sections": []
+    },
+    "src/modules/navigator/takeoff.h": {
+      "overview": "Takeoff 모드 클래스(MissionBlock 파생)와 로이터 위치/고도 설정자를 선언하는 헤더.",
+      "sections": []
+    },
+    "src/modules/navigator/vtol_takeoff.cpp": {
+      "overview": "VTOL 이륙 모드를 구현하며, 수직 이륙→전진 비행 전환→로이터 단계 상태 기계로 VTOL 기체의 이륙 시퀀스를 관리한다.",
+      "sections": []
+    },
+    "src/modules/navigator/vtol_takeoff.h": {
+      "overview": "VtolTakeoff 클래스와 이륙 단계 상태 열거형, 전환 고도/방향 및 로이터 위치 설정자를 선언하는 헤더.",
+      "sections": []
+    },
+    "src/modules/land_detector/AirshipLandDetector.cpp": {
+      "overview": "비행선(airship)용 착륙 감지 구현으로, 지면 접촉은 항상 false로 두고 AUTO_LAND 모드 요청 또는 disarm 상태일 때 착륙으로 판정한다.",
+      "sections": []
+    },
+    "src/modules/land_detector/AirshipLandDetector.h": {
+      "overview": "LandDetector를 상속하여 비행선 전용 착륙/지면 접촉 판정 메서드를 오버라이드하는 AirshipLandDetector 클래스 선언 헤더.",
+      "sections": []
+    },
+    "src/modules/land_detector/FixedwingLandDetector.cpp": {
+      "overview": "고정익 착륙 감지 구현으로, 수평/수직 속도·대기속도·가속도·각속도를 상보/저역 필터링해 임계값과 비교하며, 캐터펄트 발사 대기나 활주로 이륙 초기 단계에서는 착륙 상태를 유지한다.",
+      "sections": []
+    },
+    "src/modules/land_detector/FixedwingLandDetector.h": {
+      "overview": "고정익 기체용 FixedwingLandDetector 클래스 선언으로, 대기속도/발사 감지/활주로 제어 uORB 구독과 LNDFW_* 파라미터, 필터 상태 변수를 정의한다.",
+      "sections": []
+    },
+    "src/modules/land_detector/MulticopterLandDetector.h": {
+      "overview": "멀티콥터용 MulticopterLandDetector 클래스 선언으로, LNDMC_* 파라미터, 호버 추력 추정·추력 setpoint·takeoff 상태 구독, 그리고 이동/저추력 판정 결과 플래그를 정의한다.",
+      "sections": []
+    },
+    "src/modules/land_detector/RoverLandDetector.cpp": {
+      "overview": "로버용 착륙 감지 구현으로, AUTO_LAND/DESCEND 모드이거나 RTL 중 마지막 웨이포인트 허용 반경 내에 도달했을 때 또는 disarm 시 착륙으로 판정한다.",
+      "sections": []
+    },
+    "src/modules/land_detector/RoverLandDetector.h": {
+      "overview": "LandDetector를 상속하는 RoverLandDetector 클래스 선언으로, 전역 위치와 position setpoint triplet 구독 및 NAV_ACC_RAD 파라미터를 보유한다.",
+      "sections": []
+    },
+    "src/modules/land_detector/VtolLandDetector.cpp": {
+      "overview": "VTOL 착륙 감지 구현으로, 고정익 모드에서는 disarm 여부만으로 판정하고 자유낙하 감지를 비활성화하며, 회전익 모드에서는 MulticopterLandDetector 로직에 위임한다.",
+      "sections": []
+    },
+    "src/modules/mc_pos_control/GotoControl/GotoControl.hpp": {
+      "overview": "GotoControl 클래스 선언으로, goto_setpoint 기반 위치/헤딩 스무딩 상태와 MPC 파라미터 setter들을 정의합니다.",
+      "sections": []
+    },
+    "src/modules/mc_pos_control/PositionControl/ControlMath.hpp": {
+      "overview": "ControlMath 네임스페이스의 함수 선언 헤더로, 추력/자세 변환과 벡터 제한, NaN 처리 헬퍼의 인터페이스를 정의합니다.",
+      "sections": []
+    },
+    "src/modules/mc_pos_control/PositionControl/ControlMathTest.cpp": {
+      "overview": "ControlMath 함수들의 gtest 단위 테스트로, 기울기 제한, 추력-자세 매핑, constrainXY 우선순위, 구-직선 교차, addIfNotNan 동작을 검증합니다.",
+      "sections": []
+    },
+    "src/modules/mc_pos_control/PositionControl/PositionControl.hpp": {
+      "overview": "PositionControl 클래스와 PositionControlStates 구조체 선언 헤더로, 게인·한계 setter와 제어 출력 getter 인터페이스를 정의합니다.",
+      "sections": []
+    },
+    "src/modules/mc_pos_control/Takeoff/Takeoff.hpp": {
+      "overview": "TakeoffState 열거형과 TakeoffHandling 클래스 선언 헤더로, 이륙 상태와 spoolup/ramp 시간 설정 인터페이스를 정의합니다.",
+      "sections": []
+    },
+    "src/modules/mc_pos_control/Takeoff/TakeoffTest.cpp": {
+      "overview": "TakeoffHandling의 gtest 단위 테스트로, 초기 상태와 정상 이륙 램프 시퀀스의 상태 전이를 검증합니다.",
+      "sections": []
+    },
+    "src/modules/navigator/GeofenceBreachAvoidance/GeofenceBreachAvoidanceTest.cpp": {
+      "overview": "GoogleTest 기반 GeofenceBreachAvoidance 단위 테스트로, FakeGeofence를 이용해 방위/거리 기반 waypoint 계산, 고정익·멀티콥터 loiter 지점 생성, 제동 거리 계산 등을 검증한다.",
+      "sections": []
+    },
+    "src/modules/navigator/GeofenceBreachAvoidance/fake_geofence.hpp": {
+      "overview": "Geofence를 상속해 isInsidePolygonOrCircle을 대체하는 테스트용 가짜 지오펜스로, 모든 점 외부/좌우 분할/북쪽 20m 경계 등 미리 정의된 판정 동작을 선택할 수 있다.",
+      "sections": []
+    },
+    "src/modules/navigator/GeofenceBreachAvoidance/geofence_breach_avoidance.h": {
+      "overview": "GeofenceBreachAvoidance 클래스 선언 헤더로, 지오펜스 위반 회피 계산에 필요한 테스트 포인트 설정자, 제동 거리 계산 메서드, ModuleParams 기반 파라미터를 정의한다.",
+      "sections": []
+    },
+    "src/modules/navigator/geofence.cpp": {
+      "overview": "Navigator의 Geofence 구현으로, dataman에서 펜스 폴리곤/원을 비동기 로드하고 home·현재 위치 유효성 검사, 다각형/원 내부 판정, 최대 수평·수직 거리 검사, 파일로부터 펜스 import를 수행한다.",
+      "sections": []
+    },
+    "src/modules/control_allocator/VehicleActuatorEffectiveness/ActuatorEffectivenessHelicopter.cpp": {
+      "overview": "헬리콥터(단일 메인 로터 + 테일)용 ActuatorEffectiveness 구현으로, 파라미터에서 스와시플레이트 기하를 읽고 스로틀/콜렉티브 피치 커브, 테일 요 보상, 스풀업, 포화(saturation) 플래그 계산을 통해 제어 setpoint를 액추에이터 출력으로 직접 매핑한다.",
+      "sections": []
+    },
+    "src/modules/control_allocator/VehicleActuatorEffectiveness/ActuatorEffectivenessHelicopter.hpp": {
+      "overview": "ActuatorEffectivenessHelicopter 클래스 선언으로, 스와시플레이트 서보 기하(Geometry), 파라미터 핸들, 포화 플래그 구조체와 vehicle_status/manual_control_switches uORB 구독 및 선택적 RpmControl 멤버를 정의한다.",
+      "sections": []
+    },
+    "src/modules/control_allocator/VehicleActuatorEffectiveness/ActuatorEffectivenessHelicopterTest.cpp": {
+      "overview": "헬리콥터 스로틀 커브 파라미터(CA_HELI_THR_C*)를 설정한 뒤 다양한 THRUST_Z setpoint에 대해 메인 모터 출력이 커브대로 보간되는지 검증하는 GoogleTest 단위 테스트.",
+      "sections": []
+    },
+    "src/modules/control_allocator/VehicleActuatorEffectiveness/RpmControl.cpp": {
+      "overview": "헬리콥터 메인 로터 RPM을 PID로 폐루프 제어하는 RpmControl 구현으로, 스풀업 진행도에 따라 setpoint와 게인을 스케일링하고 RPM 측정 무효/타임아웃 시 보정값을 0으로 초기화한다.",
+      "sections": []
+    },
+    "src/modules/control_allocator/VehicleActuatorEffectiveness/RpmControl.hpp": {
+      "overview": "RpmControl 클래스 선언으로, rpm uORB 구독, PID 인스턴스, 스풀업 상태와 CA_HELI_RPM_SP/P/I 파라미터를 정의한다.",
+      "sections": []
+    },
+    "src/modules/control_allocator/ActuatorGroupPreflightCheck.cpp": {
+      "overview": "액추에이터 그룹 프리플라이트 점검 구현으로, vehicle_command의 액추에이터 그룹 테스트 요청을 검증(무장/착지 상태, 틸트로터 여부)하고 500ms 동안 토크·추력·집단 틸트 오버라이드를 적용한 뒤 vehicle_command_ack로 결과를 응답한다.",
+      "sections": []
+    },
+    "src/modules/control_allocator/ActuatorGroupPreflightCheck.hpp": {
+      "overview": "ControlAllocator가 사용하는 액추에이터 그룹 프리플라이트 점검 헬퍼 클래스 선언으로, uORB 구독/발행 핸들과 활성 점검 상태(ActiveCheck) 구조체를 정의한다.",
+      "sections": []
+    },
+    "src/modules/flight_mode_manager/tasks/AutoFollowTarget/FlightTaskAutoFollowTarget.cpp": {
+      "overview": "Follow-Me 비행 모드의 FlightTask 구현부로, follow_target_estimator 토픽에서 타겟 위치·속도를 받아 필터링한 뒤 궤도 각도·거리·고도를 유지하는 드론 위치/요 setpoint와 짐벌 지향 명령을 생성한다.",
+      "sections": []
+    },
+    "src/modules/flight_mode_manager/tasks/AutoFollowTarget/FlightTaskAutoFollowTarget.hpp": {
+      "overview": "FlightTask를 상속하는 FlightTaskAutoFollowTarget 클래스 선언으로, 고도 추종 모드 enum, RC 스틱 기반 추종 파라미터 조정 메서드, FLW_TGT_* 파라미터 및 uORB 구독/발행 멤버를 정의한다.",
+      "sections": []
+    },
+    "src/modules/flight_mode_manager/tasks/AutoFollowTarget/follow_target_estimator/TargetEstimator.cpp": {
+      "overview": "Follow-Me 타겟의 GPS 위치·속도 측정값(follow_target)을 alpha-beta-gamma 형태의 필터로 융합해 NED 좌표계 위치·속도·가속도를 추정하고 follow_target_estimator 토픽으로 발행하는 work-queue 기반 추정기 구현부.",
+      "sections": []
+    },
+    "src/modules/flight_mode_manager/tasks/AutoFollowTarget/follow_target_estimator/TargetEstimator.hpp": {
+      "overview": "TargetEstimator 클래스와 필터 이득(filter_gains_s)·상태(filter_states_s) 구조체, 그리고 GPS 타임아웃·융합 주기·가속도 포화 등 추정기 상수를 선언하는 헤더.",
+      "sections": []
+    },
+    "src/modules/flight_mode_manager/tasks/Utility/StickTiltXY.cpp": {
+      "overview": "수동 비행 시 롤/피치 스틱 입력을 AlphaFilter로 평활화하고 헤딩 프레임으로 회전한 뒤 MPC_MAN_TILT_MAX 기반 최대 가속도로 스케일링하여 NED 수평 가속도 setpoint를 생성하는 StickTiltXY 구현부입니다. Altitude cruise 모드용 적분형 가속도 setpoint 생성도 포함합니다.",
+      "sections": []
+    },
+    "src/modules/flight_mode_manager/tasks/Utility/StickTiltXY.hpp": {
+      "overview": "스틱 입력으로부터 수평 가속도 setpoint만 생성하는 StickTiltXY 클래스를 선언하는 헤더로, ModuleParams를 상속하고 MPC_MAN_TILT_MAX·MC_MAN_TILT_TAU 파라미터를 정의합니다.",
+      "sections": []
+    },
+    "src/modules/flight_mode_manager/tasks/Utility/StickTiltXYTest.cpp": {
+      "overview": "StickTiltXY의 가속도 setpoint 생성을 검증하는 GoogleTest 단위 테스트로, 무입력, 45° 최대 틸트에서의 롤/피치 조합, 90° 설정 시 3g 상한 제한 케이스를 확인합니다.",
+      "sections": []
+    },
+    "src/modules/land_detector/CMakeLists.txt": {
+      "overview": "px4_add_module로 land_detector 모듈을 정의하는 CMake 빌드 스크립트로, 메인 엔트리와 기체별(멀티콥터·고정익·VTOL·로버·비행선) 착륙 감지기 소스, 세 개의 파라미터 YAML(MODULE_CONFIG), hysteresis 라이브러리 의존성을 등록합니다.",
+      "sections": []
+    },
+    "src/modules/land_detector/land_detector_params.yaml": {
+      "overview": "모든 기체 공통의 land_detector 파라미터를 정의하며, 오토파일럿 누적 비행 시간(마이크로초)을 상위/하위 32비트로 나누어 저장하는 휘발성 파라미터 LND_FLIGHT_T_HI/LO를 선언합니다.",
+      "sections": []
+    },
+    "src/modules/land_detector/land_detector_params_fw.yaml": {
+      "overview": "고정익 착륙 감지기의 임계값 파라미터(LNDFW_*)를 정의합니다: 수평/수직 속도, 수평 가속도, 대기속도, 각속도 최대값과 착륙 판정 트리거 시간.",
+      "sections": []
+    },
+    "src/modules/mc_pos_control/multicopter_altitude_mode_params.yaml": {
+      "overview": "고도(Altitude) 모드 등 상승률 제어 모드의 상/하강 최대 가속도(MPC_ACC_UP_MAX/DOWN_MAX), 수동 yaw 입력 필터, 고도 기준 모드(MPC_ALT_MODE), 위치 유지 진입 속도 임계값을 정의하는 파라미터 파일.",
+      "sections": []
+    },
+    "src/modules/mc_pos_control/multicopter_autonomous_params.yaml": {
+      "overview": "자율 비행 모드의 heading 동작, yaw rate/가속도 한계, 순항 수평 속도(MPC_XY_CRUISE), 자동 상승/하강 속도, 가속도·jerk 한계 및 궤적 추종 게인을 정의하는 파라미터 파일.",
+      "sections": []
+    },
+    "src/modules/mc_pos_control/multicopter_nudging_params.yaml": {
+      "overview": "자율 착륙 중 RC 입력으로 수평 위치를 보정(nudging)하는 기능 활성화(MPC_LAND_RC_HELP)와 허용 반경(MPC_LAND_RADIUS)을 정의하는 파라미터 파일.",
+      "sections": []
+    },
+    "src/modules/mc_pos_control/multicopter_position_control_limits_params.yaml": {
+      "overview": "최대 수평/상승/하강 속도, 공중·이륙 시 최대 기울기, 상승률 제어 모드의 최소/최대 추력, 가속도-기울기 결합(MPC_ACC_DECOUPLE) 등 위치 제어 한계를 정의하는 파라미터 파일.",
+      "sections": []
+    },
+    "src/modules/mc_pos_control/multicopter_position_control_params.yaml": {
+      "overview": "호버 추력(MPC_THR_HOVER), 수평 추력 여유, 속도 low-pass/notch 필터 및 속도 미분 필터 주파수 등 위치 제어기 핵심 파라미터를 정의하는 파일.",
+      "sections": []
+    },
+    "src/modules/mc_pos_control/multicopter_position_mode_params.yaml": {
+      "overview": "Position 모드 변형 선택(MPC_POS_MODE)과 수동 조종 시 최대 전방/측면/후방 속도, 최대 수평 가속도 및 jerk 한계를 정의하는 파라미터 파일.",
+      "sections": []
+    },
+    "src/modules/mc_pos_control/multicopter_responsiveness_params.yaml": {
+      "overview": "기체 전반의 반응성(SYS_VEHICLE_RESP)과 전체 수평/수직 속도 한계(MPC_XY_VEL_ALL, MPC_Z_VEL_ALL)를 한 번에 조정하는 상위 수준 튜닝 파라미터 파일.",
+      "sections": []
+    },
+    "src/modules/mc_pos_control/multicopter_stabilized_mode_params.yaml": {
+      "overview": "Stabilized/Altitude 모드의 최대 수동 기울기, 최대 수동 yaw rate, 최소 추력 및 추력 곡선 매핑(MPC_THR_CURVE)을 정의하는 파라미터 파일.",
+      "sections": []
+    },
+    "src/modules/navigator/navigator_params.yaml": {
+      "overview": "navigator 공통 파라미터(NAV_LOITER_RAD, NAV_ACC_RAD, NAV_MC_ALT_RAD, FW 고도 수용 반경, NAV_TRAFF_* 교통 회피, NAV_FORCE_VT, NAV_MIN_LTR_ALT, NAV_MIN_GND_DIST, NAV_LTR_LAST_DL)를 정의하여 웨이포인트 수용 반경, ADS-B 기반 교통 회피, 최소 고도와 데이터링크 손실 시 동작을 설정합니다.",
+      "sections": []
+    },
+    "src/modules/navigator/precland_params.yaml": {
+      "overview": "정밀 착륙(precision landing) 파라미터(PLD_BTOUT, PLD_HACC_RAD, PLD_FAPPR_ALT, PLD_SRCH_ALT, PLD_SRCH_TOUT, PLD_MAX_SRCH)를 정의하여 착륙 타깃 타임아웃, 수평 수용 반경, 최종 접근·탐색 고도와 탐색 시도 횟수를 설정합니다.",
+      "sections": []
+    },
+    "src/modules/navigator/vtol_takeoff_params.yaml": {
+      "overview": "VTOL 이륙 모드의 상대 loiter 고도 파라미터(VTO_LOITER_ALT) 하나를 정의하는 짧은 설정 파일입니다.",
+      "sections": []
+    },
+    "src/modules/control_allocator/CMakeLists.txt": {
+      "overview": "control_allocator 모듈을 px4_add_module로 빌드하는 CMake 스크립트로, ControlAllocator·ActuatorGroupPreflightCheck 소스와 module.yaml 파라미터 정의를 등록하고 VehicleActuatorEffectiveness·ControlAllocation 등 라이브러리에 의존합니다.",
+      "sections": []
+    },
+    "src/modules/control_allocator/VehicleActuatorEffectiveness/CMakeLists.txt": {
+      "overview": "기체 유형별 actuator effectiveness 구현(멀티콥터, 고정익, VTOL, 헬리콥터, 동축 헬리콥터, 우주선, UUV 등)과 RpmControl을 VehicleActuatorEffectiveness 라이브러리로 묶고 헬리콥터·로터 functional gtest를 등록합니다.",
+      "sections": []
+    },
+    "src/modules/flight_mode_manager/tasks/AltitudeCruise/CMakeLists.txt": {
+      "overview": "FlightTaskAltitudeCruise 라이브러리를 정의하고 FlightTaskManualAltitudeSmoothVel에 PUBLIC 링크하는 최소 CMake 스크립트입니다.",
+      "sections": []
+    },
+    "src/modules/flight_mode_manager/tasks/Auto/CMakeLists.txt": {
+      "overview": "FlightTaskAuto 라이브러리를 정의하고 FlightTask, FlightTaskUtility, Sticks, StickYaw, WeatherVane에 링크하는 CMake 스크립트입니다.",
+      "sections": []
+    },
+    "src/modules/flight_mode_manager/tasks/AutoFollowTarget/CMakeLists.txt": {
+      "overview": "follow_target_estimator 하위 디렉터리를 포함하고 FlightTaskAutoFollowTarget 라이브러리를 정의하며 follow_target_params.yaml을 전역 모듈 설정 파일로 등록합니다.",
+      "sections": []
+    },
+    "src/modules/flight_mode_manager/tasks/AutoFollowTarget/follow_target_estimator/CMakeLists.txt": {
+      "overview": "타깃 위치/속도 추정기(TargetEstimator)를 follow_target_estimator 라이브러리로 빌드하고 mathlib·px4_work_queue에 링크합니다.",
+      "sections": []
+    },
+    "src/modules/flight_mode_manager/tasks/CMakeLists.txt": {
+      "overview": "공통 FlightTask·Utility 하위 디렉터리와 flight_tasks_all 목록의 모든 태스크 디렉터리를 순회하며 add_subdirectory 하는 태스크 빌드 진입점입니다.",
+      "sections": []
+    },
+    "src/modules/flight_mode_manager/tasks/Descend/CMakeLists.txt": {
+      "overview": "FlightTaskDescend 라이브러리를 정의하고 FlightTask, FlightTaskUtility, Sticks, StickYaw에 링크하는 CMake 스크립트입니다.",
+      "sections": []
+    },
+    "src/modules/flight_mode_manager/Kconfig": {
+      "overview": "flight_mode_manager 모듈 활성화와 보호 빌드에서 userspace 모듈로 실행할지 여부를 정의하는 Kconfig 메뉴입니다.",
+      "sections": []
+    },
+    "src/modules/flight_mode_manager/tasks/AutoFollowTarget/follow_target_params.yaml": {
+      "overview": "Follow Target 비행 태스크의 파라미터(FLW_TGT_RS 추정기 응답성, FLW_TGT_HT 추종 고도, FLW_TGT_DST 추종 거리 등)를 정의하는 설정 파일입니다.",
+      "sections": []
+    },
+    "src/modules/control_allocator/VehicleActuatorEffectiveness/ActuatorEffectivenessHelicopterCoaxial.hpp": {
+      "overview": "동축 헬리콥터용 ActuatorEffectiveness 클래스 선언으로, 스와시플레이트 서보 형상, 스로틀 spool-up 상태, 포화 플래그 및 파라미터 핸들을 정의합니다.",
+      "sections": []
+    },
+    "src/modules/control_allocator/VehicleActuatorEffectiveness/ActuatorEffectivenessHelicopterCoaxial.cpp": {
+      "overview": "동축 헬리콥터 effectiveness 구현으로, 파라미터 로드, 두 로터의 추력/요 행렬 구성, 스와시플레이트 서보 setpoint 변환, 아밍 후 스로틀 spool-up, 포화 기반 미할당 제어 계산을 수행합니다.",
+      "sections": []
+    },
+    "src/modules/flight_mode_manager/tasks/AltitudeCruise/FlightTaskAltitudeCruise.hpp": {
+      "overview": "FlightTaskManualAltitudeSmoothVel을 상속하는 고도 크루즈 비행 태스크 클래스를 선언합니다.",
+      "sections": []
+    },
+    "src/modules/flight_mode_manager/tasks/AltitudeCruise/FlightTaskAltitudeCruise.cpp": {
+      "overview": "고도 크루즈 태스크 구현으로, 스틱 필수 조건을 해제하고 StickTiltXY의 고도 크루즈 전용 가속도 setpoint 생성을 사용합니다.",
+      "sections": []
+    },
+    "src/modules/flight_mode_manager/tasks/Auto/FlightTaskAuto.hpp": {
+      "overview": "자동 비행(미션/RTL/착륙 등) 태스크의 기반 클래스 선언으로, position_setpoint_triplet 구독, 웨이포인트 타입, 요 처리, EKF 리셋 핸들러, 관련 MPC/NAV 파라미터를 정의합니다.",
+      "sections": []
+    },
+    "src/modules/flight_mode_manager/tasks/Descend/FlightTaskDescend.cpp": {
+      "overview": "위치 추정 없이 하강하는 Descend 태스크 구현으로, 수직 속도가 유효하면 착륙 속도로, 아니면 일정 가속도로 하강하며 RC 넛징과 수평 수평자세 유지를 처리합니다.",
+      "sections": []
+    },
+    "src/modules/flight_mode_manager/tasks/Descend/FlightTaskDescend.hpp": {
+      "overview": "FlightTask를 상속해 수직 하강(착륙 속도 하강)과 요 조종만 허용하는 FlightTaskDescend 클래스를 선언하는 헤더. 위치 추정이 없을 때 사용되는 비상 하강 모드의 인터페이스를 정의한다.",
+      "sections": []
+    },
+    "src/modules/flight_mode_manager/tasks/Failsafe/FlightTaskFailsafe.cpp": {
+      "overview": "Failsafe 비행 태스크 구현으로, 가용한 추정값(위치/속도)에 따라 현재 위치 유지 또는 착륙 속도로 하강하는 안전한 setpoint를 생성한다.",
+      "sections": []
+    },
+    "src/modules/flight_mode_manager/tasks/Failsafe/FlightTaskFailsafe.hpp": {
+      "overview": "FlightTask를 상속하는 FlightTaskFailsafe 클래스와 MPC_LAND_SPEED 파라미터 바인딩을 선언하는 헤더.",
+      "sections": []
+    },
+    "src/modules/flight_mode_manager/tasks/ManualAcceleration/FlightTaskManualAcceleration.hpp": {
+      "overview": "FlightTaskManualAltitudeSmoothVel을 상속하는 FlightTaskManualAcceleration 클래스 선언. StickAccelerationXY, StickYaw, WeatherVane 구성요소를 포함한다.",
+      "sections": []
+    },
+    "src/modules/flight_mode_manager/tasks/ManualAccelerationSlow/FlightTaskManualAccelerationSlow.cpp": {
+      "overview": "Position Slow 모드 구현. AUX 채널·MAVLink 명령(velocity_limits)으로 수평/수직 속도와 요 레이트 한계를 동적으로 낮추고, 짐벌 피치 레이트 제어를 추가로 처리한다.",
+      "sections": []
+    },
+    "src/modules/flight_mode_manager/tasks/ManualAccelerationSlow/FlightTaskManualAccelerationSlow.hpp": {
+      "overview": "FlightTaskManualAcceleration을 상속하는 FlightTaskManualAccelerationSlow 클래스 선언. 속도 제한 uORB 구독, Gimbal 유틸리티, MC_SLOW_* 파라미터를 정의한다.",
+      "sections": []
+    },
+    "src/modules/flight_mode_manager/tasks/Failsafe/CMakeLists.txt": {
+      "overview": "FlightTaskFailsafe 정적 라이브러리를 FlightTask에 링크해 빌드하는 CMake 스크립트.",
+      "sections": []
+    },
+    "src/modules/flight_mode_manager/tasks/FlightTask/CMakeLists.txt": {
+      "overview": "모든 비행 태스크의 기반 라이브러리 FlightTask를 빌드하고 include 경로를 공개하는 CMake 스크립트.",
+      "sections": []
+    },
+    "src/modules/flight_mode_manager/tasks/ManualAcceleration/CMakeLists.txt": {
+      "overview": "FlightTaskManualAcceleration 라이브러리를 ManualAltitudeSmoothVel·FlightTaskUtility·WeatherVane에 링크해 빌드하는 CMake 스크립트.",
+      "sections": []
+    },
+    "src/modules/flight_mode_manager/tasks/ManualAccelerationSlow/CMakeLists.txt": {
+      "overview": "FlightTaskManualAccelerationSlow 라이브러리를 빌드하고 파라미터 YAML을 PX4 모듈 설정 파일로 등록하는 CMake 스크립트.",
+      "sections": []
+    },
+    "src/modules/flight_mode_manager/tasks/ManualAltitude/FlightTaskManualAltitude.cpp": {
+      "overview": "Altitude 모드 수동 태스크 구현. 스틱을 수직 속도로 스케일링하고, 고도 잠금(altitude lock), 지형 추종, 최소/최대 고도 및 지면 근접 감속 처리, 요 setpoint 생성을 수행한다.",
+      "sections": []
+    },
+    "src/modules/flight_mode_manager/tasks/ManualAltitude/FlightTaskManualAltitude.hpp": {
+      "overview": "FlightTask를 상속하는 FlightTaskManualAltitude 클래스 선언. 고도 잠금·지형 추종·고도 제한 관련 메서드와 MPC_* 파라미터, Sticks/StickYaw 구성요소를 정의한다.",
+      "sections": []
+    },
+    "src/modules/flight_mode_manager/tasks/ManualAltitudeSmoothVel/FlightTaskManualAltitudeSmoothVel.cpp": {
+      "overview": "ManualAltitude를 확장해 수직 방향 setpoint를 jerk 제한 궤적(ManualVelocitySmoothingZ)으로 부드럽게 생성하는 태스크 구현. EKF Z reset 처리 포함.",
+      "sections": []
+    },
+    "src/modules/flight_mode_manager/tasks/ManualAltitudeSmoothVel/FlightTaskManualAltitudeSmoothVel.hpp": {
+      "overview": "FlightTaskManualAltitude를 상속하는 FlightTaskManualAltitudeSmoothVel 클래스 선언. ManualVelocitySmoothingZ 객체와 jerk/가속도 파라미터를 보유한다.",
+      "sections": []
+    },
+    "src/modules/flight_mode_manager/tasks/ManualPosition/FlightTaskManualPosition.cpp": {
+      "overview": "레거시 Position 모드 태스크 구현. 스틱을 수평 속도로 스케일링하고 충돌 방지(CollisionPrevention)·weathervane을 적용하며, 스틱 해제 시 XY 위치 잠금을 수행한다.",
+      "sections": []
+    },
+    "src/modules/flight_mode_manager/tasks/ManualPosition/FlightTaskManualPosition.hpp": {
+      "overview": "FlightTaskManualAltitude를 상속하는 FlightTaskManualPosition 클래스 선언. CollisionPrevention·WeatherVane 및 수평 속도 파라미터를 포함한다.",
+      "sections": []
+    },
+    "src/modules/flight_mode_manager/tasks/ManualAltitude/CMakeLists.txt": {
+      "overview": "FlightTaskManualAltitude 라이브러리를 FlightTask·FlightTaskUtility·Sticks·StickYaw에 링크해 빌드하는 CMake 스크립트.",
+      "sections": []
+    },
+    "src/modules/flight_mode_manager/tasks/ManualAltitudeSmoothVel/CMakeLists.txt": {
+      "overview": "FlightTaskManualAltitudeSmoothVel 라이브러리를 ManualAltitude·FlightTaskUtility에 링크해 빌드하는 CMake 스크립트.",
+      "sections": []
+    },
+    "src/modules/flight_mode_manager/tasks/ManualPosition/CMakeLists.txt": {
+      "overview": "FlightTaskManualPosition 라이브러리를 빌드하며 CollisionPrevention·WeatherVane을 private, ManualAltitude를 public으로 링크하는 CMake 스크립트.",
+      "sections": []
+    },
+    "src/modules/flight_mode_manager/tasks/Orbit/CMakeLists.txt": {
+      "overview": "FlightTaskOrbit 라이브러리를 빌드하고 orbit 파라미터 YAML을 등록하며 ManualAltitudeSmoothVel·SlewRate에 링크하는 CMake 스크립트.",
+      "sections": []
+    },
+    "src/modules/flight_mode_manager/tasks/ManualAccelerationSlow/flight_task_acceleration_slow_params.yaml": {
+      "overview": "Position Slow 모드 파라미터(MC_SLOW_MAP_HVEL/VVEL/YAWR, MC_SLOW_MIN_*, MC_SLOW_DEF_*, MC_SLOW_MAP_PTCH) 정의 YAML. AUX 입력 매핑과 속도·요 레이트 하한/기본값을 설정한다.",
+      "sections": []
+    },
+    "src/modules/flight_mode_manager/tasks/Orbit/FlightTaskOrbit.hpp": {
+      "overview": "지정한 중심점을 기준으로 원 궤도를 비행하는 Orbit 비행 태스크 클래스를 선언하는 헤더로, 반경·속도·요 모드 파라미터와 원 접근/추종 setpoint 생성 메서드를 정의한다.",
+      "sections": []
+    },
+    "src/modules/flight_mode_manager/tasks/Transition/CMakeLists.txt": {
+      "overview": "FlightTaskTransition 라이브러리를 빌드하고 FlightTask 및 FlightTaskUtility에 링크하는 CMake 빌드 스크립트.",
+      "sections": []
+    },
+    "src/modules/flight_mode_manager/tasks/Transition/FlightTaskTransition.cpp": {
+      "overview": "VTOL 전이(transition) 중 멀티콥터 측 setpoint를 생성하는 비행 태스크 구현으로, 전진 전이 시 가속도·속도 setpoint와 후진 전이 시 감속을 위한 피치 tilt setpoint를 계산한다.",
+      "sections": []
+    },
+    "src/modules/flight_mode_manager/tasks/Transition/FlightTaskTransition.hpp": {
+      "overview": "VTOL 전이용 비행 태스크 FlightTaskTransition 클래스를 선언하는 헤더로, 후진 전이 감속 파라미터와 vehicle_status·position_setpoint_triplet 구독을 정의한다.",
+      "sections": []
+    },
+    "src/modules/flight_mode_manager/tasks/Utility/CMakeLists.txt": {
+      "overview": "StickAccelerationXY, StickTiltXY, Gimbal을 묶은 FlightTaskUtility 공용 라이브러리를 빌드하고 StickTiltXY 기능 테스트를 등록하는 CMake 스크립트.",
+      "sections": []
+    },
+    "src/modules/flight_mode_manager/tasks/Utility/Gimbal.cpp": {
+      "overview": "비행 태스크가 짐벌 매니저를 통해 짐벌 제어권을 획득·해제하고 짐벌 자세 setpoint를 발행하도록 하는 Gimbal 유틸리티 구현.",
+      "sections": []
+    },
+    "src/modules/flight_mode_manager/tasks/Utility/Gimbal.hpp": {
+      "overview": "비행 태스크용 짐벌 제어 헬퍼 Gimbal 클래스를 선언하는 헤더로, 짐벌 매니저 관련 uORB 발행/구독자와 제어권 상태를 보유한다.",
+      "sections": []
+    },
+    "src/modules/flight_mode_manager/tasks/Utility/StickAccelerationXY.hpp": {
+      "overview": "스틱 기반 수평 가속도 제어 유틸리티 StickAccelerationXY 클래스를 선언하는 헤더로, setpoint 리셋·생성 API와 가속도·저크·tilt 관련 파라미터를 정의한다.",
+      "sections": []
+    },
+    "src/modules/land_detector/Kconfig": {
+      "overview": "land_detector 모듈의 빌드 포함 여부(MODULES_LAND_DETECTOR)와 보호 빌드에서 userspace 실행 여부를 선택하는 Kconfig 메뉴 정의.",
+      "sections": []
+    },
+    "src/modules/navigator/Kconfig": {
+      "overview": "navigator 모듈의 빌드 포함 여부(MODULES_NAVIGATOR)와 보호 빌드에서 userspace 실행 여부를 선택하는 Kconfig 메뉴 정의. 추가로 VTOL 이륙 모드(MODE_NAVIGATOR_VTOL_TAKEOFF)와 ADSB 교통 회피(NAVIGATOR_ADSB) 옵션을 제공한다.",
+      "sections": []
+    },
+    "src/modules/mc_pos_control/GotoControl/CMakeLists.txt": {
+      "overview": "GotoControl.cpp/hpp로 구성된 GotoControl 라이브러리(goto setpoint 기반 위치 제어)를 빌드하는 CMake 스크립트.",
+      "sections": []
+    },
+    "src/modules/mc_pos_control/PositionControl/CMakeLists.txt": {
+      "overview": "ControlMath와 PositionControl 소스로 PositionControl 라이브러리를 빌드하고 ControlMathTest·PositionControlTest 단위 테스트를 등록하는 CMake 스크립트.",
+      "sections": []
+    },
+    "src/modules/mc_pos_control/Takeoff/CMakeLists.txt": {
+      "overview": "멀티콥터 이륙 상태 머신 Takeoff 라이브러리를 hysteresis와 링크하여 빌드하고 TakeoffTest 단위 테스트를 등록하는 CMake 스크립트.",
+      "sections": []
+    },
+    "src/modules/navigator/GeofenceBreachAvoidance/CMakeLists.txt": {
+      "overview": "geofence_breach_avoidance 라이브러리를 빌드하고 navigator·motion_planning과 링크한 GeofenceBreachAvoidanceTest 기능 테스트를 등록하는 CMake 스크립트.",
+      "sections": []
+    },
+    "src/modules/navigator/MissionFeasibility/CMakeLists.txt": {
+      "overview": "미션 실행 가능성 검사기 mission_feasibility_checker 라이브러리를 빌드하고 FeasibilityCheckerTest 기능 테스트를 등록하는 CMake 스크립트.",
+      "sections": []
+    },
+    "src/modules/navigator/test/CMakeLists.txt": {
+      "overview": "navigator 모듈 디렉터리를 include 경로에 추가하고 test_mission_base.cpp 기능 gtest를 modules__navigator와 링크해 등록하는 CMake 스크립트.",
+      "sections": []
+    },
+    "src/modules/navigator/test/test_mission_base.cpp": {
+      "overview": "navigator의 MissionBase 미션 순회 로직(DO_JUMP 처리, 비위치 항목 건너뛰기, 캐시 읽기 실패, 다음/이전 위치 항목 탐색)을 검증하는 gtest 기능 테스트 모음으로, dataman 런타임과 테스트 피어 클래스를 사용한다.",
+      "sections": []
+    }
+  }
+}

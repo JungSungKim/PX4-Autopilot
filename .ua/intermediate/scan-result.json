@@ -1,0 +1,1728 @@
+{
+  "name": "PX4-Autopilot (flight control stack)",
+  "description": "PX4는 멀티로터, 고정익, VTOL, 로버 등 드론 및 무인 이동체를 위한 오픈소스 오토파일럿 스택으로, uORB publish/subscribe middleware 기반의 모듈형 구조를 갖추고 NuttX, Linux, macOS에서 동작합니다. 이 분석 범위는 멀티콥터 비행 제어 모듈(mc_pos_control, flight_mode_manager, control_allocator, navigator, land_detector)로 한정됩니다. Note: this project has over 100 source files; consider scoping analysis to a subdirectory for faster results.",
+  "languages": [
+    "c",
+    "cpp",
+    "em",
+    "python",
+    "txt",
+    "yaml"
+  ],
+  "frameworks": [],
+  "files": [
+    {
+      "path": "src/modules/control_allocator/ActuatorGroupPreflightCheck.cpp",
+      "language": "cpp",
+      "sizeLines": 242,
+      "fileCategory": "code"
+    },
+    {
+      "path": "src/modules/control_allocator/ActuatorGroupPreflightCheck.hpp",
+      "language": "cpp",
+      "sizeLines": 118,
+      "fileCategory": "code"
+    },
+    {
+      "path": "src/modules/control_allocator/CMakeLists.txt",
+      "language": "txt",
+      "sizeLines": 58,
+      "fileCategory": "docs"
+    },
+    {
+      "path": "src/modules/control_allocator/ControlAllocator.cpp",
+      "language": "cpp",
+      "sizeLines": 1027,
+      "fileCategory": "code"
+    },
+    {
+      "path": "src/modules/control_allocator/ControlAllocator.hpp",
+      "language": "cpp",
+      "sizeLines": 248,
+      "fileCategory": "code"
+    },
+    {
+      "path": "src/modules/control_allocator/Kconfig",
+      "language": "unknown",
+      "sizeLines": 19,
+      "fileCategory": "code"
+    },
+    {
+      "path": "src/modules/control_allocator/VehicleActuatorEffectiveness/ActuatorEffectivenessControlSurfaces.cpp",
+      "language": "cpp",
+      "sizeLines": 261,
+      "fileCategory": "code"
+    },
+    {
+      "path": "src/modules/control_allocator/VehicleActuatorEffectiveness/ActuatorEffectivenessControlSurfaces.hpp",
+      "language": "cpp",
+      "sizeLines": 119,
+      "fileCategory": "code"
+    },
+    {
+      "path": "src/modules/control_allocator/VehicleActuatorEffectiveness/ActuatorEffectivenessCustom.cpp",
+      "language": "cpp",
+      "sizeLines": 66,
+      "fileCategory": "code"
+    },
+    {
+      "path": "src/modules/control_allocator/VehicleActuatorEffectiveness/ActuatorEffectivenessCustom.hpp",
+      "language": "cpp",
+      "sizeLines": 58,
+      "fileCategory": "code"
+    },
+    {
+      "path": "src/modules/control_allocator/VehicleActuatorEffectiveness/ActuatorEffectivenessFixedWing.cpp",
+      "language": "cpp",
+      "sizeLines": 98,
+      "fileCategory": "code"
+    },
+    {
+      "path": "src/modules/control_allocator/VehicleActuatorEffectiveness/ActuatorEffectivenessFixedWing.hpp",
+      "language": "cpp",
+      "sizeLines": 69,
+      "fileCategory": "code"
+    },
+    {
+      "path": "src/modules/control_allocator/VehicleActuatorEffectiveness/ActuatorEffectivenessHelicopter.cpp",
+      "language": "cpp",
+      "sizeLines": 301,
+      "fileCategory": "code"
+    },
+    {
+      "path": "src/modules/control_allocator/VehicleActuatorEffectiveness/ActuatorEffectivenessHelicopter.hpp",
+      "language": "cpp",
+      "sizeLines": 144,
+      "fileCategory": "code"
+    },
+    {
+      "path": "src/modules/control_allocator/VehicleActuatorEffectiveness/ActuatorEffectivenessHelicopterCoaxial.cpp",
+      "language": "cpp",
+      "sizeLines": 220,
+      "fileCategory": "code"
+    },
+    {
+      "path": "src/modules/control_allocator/VehicleActuatorEffectiveness/ActuatorEffectivenessHelicopterCoaxial.hpp",
+      "language": "cpp",
+      "sizeLines": 116,
+      "fileCategory": "code"
+    },
+    {
+      "path": "src/modules/control_allocator/VehicleActuatorEffectiveness/ActuatorEffectivenessHelicopterTest.cpp",
+      "language": "cpp",
+      "sizeLines": 111,
+      "fileCategory": "code"
+    },
+    {
+      "path": "src/modules/control_allocator/VehicleActuatorEffectiveness/ActuatorEffectivenessMCTilt.cpp",
+      "language": "cpp",
+      "sizeLines": 129,
+      "fileCategory": "code"
+    },
+    {
+      "path": "src/modules/control_allocator/VehicleActuatorEffectiveness/ActuatorEffectivenessMCTilt.hpp",
+      "language": "cpp",
+      "sizeLines": 77,
+      "fileCategory": "code"
+    },
+    {
+      "path": "src/modules/control_allocator/VehicleActuatorEffectiveness/ActuatorEffectivenessMultirotor.cpp",
+      "language": "cpp",
+      "sizeLines": 56,
+      "fileCategory": "code"
+    },
+    {
+      "path": "src/modules/control_allocator/VehicleActuatorEffectiveness/ActuatorEffectivenessMultirotor.hpp",
+      "language": "cpp",
+      "sizeLines": 61,
+      "fileCategory": "code"
+    },
+    {
+      "path": "src/modules/control_allocator/VehicleActuatorEffectiveness/ActuatorEffectivenessRotors.cpp",
+      "language": "cpp",
+      "sizeLines": 309,
+      "fileCategory": "code"
+    },
+    {
+      "path": "src/modules/control_allocator/VehicleActuatorEffectiveness/ActuatorEffectivenessRotors.hpp",
+      "language": "cpp",
+      "sizeLines": 158,
+      "fileCategory": "code"
+    },
+    {
+      "path": "src/modules/control_allocator/VehicleActuatorEffectiveness/ActuatorEffectivenessRotorsTest.cpp",
+      "language": "cpp",
+      "sizeLines": 168,
+      "fileCategory": "code"
+    },
+    {
+      "path": "src/modules/control_allocator/VehicleActuatorEffectiveness/ActuatorEffectivenessSpacecraft.cpp",
+      "language": "cpp",
+      "sizeLines": 64,
+      "fileCategory": "code"
+    },
+    {
+      "path": "src/modules/control_allocator/VehicleActuatorEffectiveness/ActuatorEffectivenessSpacecraft.hpp",
+      "language": "cpp",
+      "sizeLines": 68,
+      "fileCategory": "code"
+    },
+    {
+      "path": "src/modules/control_allocator/VehicleActuatorEffectiveness/ActuatorEffectivenessStandardVTOL.cpp",
+      "language": "cpp",
+      "sizeLines": 114,
+      "fileCategory": "code"
+    },
+    {
+      "path": "src/modules/control_allocator/VehicleActuatorEffectiveness/ActuatorEffectivenessStandardVTOL.hpp",
+      "language": "cpp",
+      "sizeLines": 94,
+      "fileCategory": "code"
+    },
+    {
+      "path": "src/modules/control_allocator/VehicleActuatorEffectiveness/ActuatorEffectivenessTailsitterVTOL.cpp",
+      "language": "cpp",
+      "sizeLines": 120,
+      "fileCategory": "code"
+    },
+    {
+      "path": "src/modules/control_allocator/VehicleActuatorEffectiveness/ActuatorEffectivenessTailsitterVTOL.hpp",
+      "language": "cpp",
+      "sizeLines": 93,
+      "fileCategory": "code"
+    },
+    {
+      "path": "src/modules/control_allocator/VehicleActuatorEffectiveness/ActuatorEffectivenessTiltrotorVTOL.cpp",
+      "language": "cpp",
+      "sizeLines": 298,
+      "fileCategory": "code"
+    },
+    {
+      "path": "src/modules/control_allocator/VehicleActuatorEffectiveness/ActuatorEffectivenessTiltrotorVTOL.hpp",
+      "language": "cpp",
+      "sizeLines": 138,
+      "fileCategory": "code"
+    },
+    {
+      "path": "src/modules/control_allocator/VehicleActuatorEffectiveness/ActuatorEffectivenessTilts.cpp",
+      "language": "cpp",
+      "sizeLines": 139,
+      "fileCategory": "code"
+    },
+    {
+      "path": "src/modules/control_allocator/VehicleActuatorEffectiveness/ActuatorEffectivenessTilts.hpp",
+      "language": "cpp",
+      "sizeLines": 101,
+      "fileCategory": "code"
+    },
+    {
+      "path": "src/modules/control_allocator/VehicleActuatorEffectiveness/ActuatorEffectivenessUUV.cpp",
+      "language": "cpp",
+      "sizeLines": 62,
+      "fileCategory": "code"
+    },
+    {
+      "path": "src/modules/control_allocator/VehicleActuatorEffectiveness/ActuatorEffectivenessUUV.hpp",
+      "language": "cpp",
+      "sizeLines": 66,
+      "fileCategory": "code"
+    },
+    {
+      "path": "src/modules/control_allocator/VehicleActuatorEffectiveness/CMakeLists.txt",
+      "language": "txt",
+      "sizeLines": 44,
+      "fileCategory": "docs"
+    },
+    {
+      "path": "src/modules/control_allocator/VehicleActuatorEffectiveness/RpmControl.cpp",
+      "language": "cpp",
+      "sizeLines": 85,
+      "fileCategory": "code"
+    },
+    {
+      "path": "src/modules/control_allocator/VehicleActuatorEffectiveness/RpmControl.hpp",
+      "language": "cpp",
+      "sizeLines": 77,
+      "fileCategory": "code"
+    },
+    {
+      "path": "src/modules/control_allocator/module.yaml",
+      "language": "yaml",
+      "sizeLines": 1296,
+      "fileCategory": "config"
+    },
+    {
+      "path": "src/modules/flight_mode_manager/CMakeLists.txt",
+      "language": "txt",
+      "sizeLines": 121,
+      "fileCategory": "docs"
+    },
+    {
+      "path": "src/modules/flight_mode_manager/FlightModeManager.cpp",
+      "language": "cpp",
+      "sizeLines": 509,
+      "fileCategory": "code"
+    },
+    {
+      "path": "src/modules/flight_mode_manager/FlightModeManager.hpp",
+      "language": "cpp",
+      "sizeLines": 161,
+      "fileCategory": "code"
+    },
+    {
+      "path": "src/modules/flight_mode_manager/Kconfig",
+      "language": "unknown",
+      "sizeLines": 12,
+      "fileCategory": "code"
+    },
+    {
+      "path": "src/modules/flight_mode_manager/Templates/FlightTasks_generated.cpp.em",
+      "language": "em",
+      "sizeLines": 77,
+      "fileCategory": "code"
+    },
+    {
+      "path": "src/modules/flight_mode_manager/Templates/FlightTasks_generated.hpp.em",
+      "language": "em",
+      "sizeLines": 74,
+      "fileCategory": "code"
+    },
+    {
+      "path": "src/modules/flight_mode_manager/generate_flight_tasks.py",
+      "language": "python",
+      "sizeLines": 25,
+      "fileCategory": "code"
+    },
+    {
+      "path": "src/modules/flight_mode_manager/tasks/AltitudeCruise/CMakeLists.txt",
+      "language": "txt",
+      "sizeLines": 6,
+      "fileCategory": "docs"
+    },
+    {
+      "path": "src/modules/flight_mode_manager/tasks/AltitudeCruise/FlightTaskAltitudeCruise.cpp",
+      "language": "cpp",
+      "sizeLines": 19,
+      "fileCategory": "code"
+    },
+    {
+      "path": "src/modules/flight_mode_manager/tasks/AltitudeCruise/FlightTaskAltitudeCruise.hpp",
+      "language": "cpp",
+      "sizeLines": 15,
+      "fileCategory": "code"
+    },
+    {
+      "path": "src/modules/flight_mode_manager/tasks/Auto/CMakeLists.txt",
+      "language": "txt",
+      "sizeLines": 39,
+      "fileCategory": "docs"
+    },
+    {
+      "path": "src/modules/flight_mode_manager/tasks/Auto/FlightTaskAuto.cpp",
+      "language": "cpp",
+      "sizeLines": 756,
+      "fileCategory": "code"
+    },
+    {
+      "path": "src/modules/flight_mode_manager/tasks/Auto/FlightTaskAuto.hpp",
+      "language": "cpp",
+      "sizeLines": 193,
+      "fileCategory": "code"
+    },
+    {
+      "path": "src/modules/flight_mode_manager/tasks/AutoFollowTarget/CMakeLists.txt",
+      "language": "txt",
+      "sizeLines": 42,
+      "fileCategory": "docs"
+    },
+    {
+      "path": "src/modules/flight_mode_manager/tasks/AutoFollowTarget/FlightTaskAutoFollowTarget.cpp",
+      "language": "cpp",
+      "sizeLines": 475,
+      "fileCategory": "code"
+    },
+    {
+      "path": "src/modules/flight_mode_manager/tasks/AutoFollowTarget/FlightTaskAutoFollowTarget.hpp",
+      "language": "cpp",
+      "sizeLines": 310,
+      "fileCategory": "code"
+    },
+    {
+      "path": "src/modules/flight_mode_manager/tasks/AutoFollowTarget/follow_target_estimator/CMakeLists.txt",
+      "language": "txt",
+      "sizeLines": 44,
+      "fileCategory": "docs"
+    },
+    {
+      "path": "src/modules/flight_mode_manager/tasks/AutoFollowTarget/follow_target_estimator/TargetEstimator.cpp",
+      "language": "cpp",
+      "sizeLines": 355,
+      "fileCategory": "code"
+    },
+    {
+      "path": "src/modules/flight_mode_manager/tasks/AutoFollowTarget/follow_target_estimator/TargetEstimator.hpp",
+      "language": "cpp",
+      "sizeLines": 218,
+      "fileCategory": "code"
+    },
+    {
+      "path": "src/modules/flight_mode_manager/tasks/AutoFollowTarget/follow_target_params.yaml",
+      "language": "yaml",
+      "sizeLines": 74,
+      "fileCategory": "config"
+    },
+    {
+      "path": "src/modules/flight_mode_manager/tasks/CMakeLists.txt",
+      "language": "txt",
+      "sizeLines": 41,
+      "fileCategory": "docs"
+    },
+    {
+      "path": "src/modules/flight_mode_manager/tasks/Descend/CMakeLists.txt",
+      "language": "txt",
+      "sizeLines": 39,
+      "fileCategory": "docs"
+    },
+    {
+      "path": "src/modules/flight_mode_manager/tasks/Descend/FlightTaskDescend.cpp",
+      "language": "cpp",
+      "sizeLines": 82,
+      "fileCategory": "code"
+    },
+    {
+      "path": "src/modules/flight_mode_manager/tasks/Descend/FlightTaskDescend.hpp",
+      "language": "cpp",
+      "sizeLines": 64,
+      "fileCategory": "code"
+    },
+    {
+      "path": "src/modules/flight_mode_manager/tasks/Failsafe/CMakeLists.txt",
+      "language": "txt",
+      "sizeLines": 39,
+      "fileCategory": "docs"
+    },
+    {
+      "path": "src/modules/flight_mode_manager/tasks/Failsafe/FlightTaskFailsafe.cpp",
+      "language": "cpp",
+      "sizeLines": 78,
+      "fileCategory": "code"
+    },
+    {
+      "path": "src/modules/flight_mode_manager/tasks/Failsafe/FlightTaskFailsafe.hpp",
+      "language": "cpp",
+      "sizeLines": 56,
+      "fileCategory": "code"
+    },
+    {
+      "path": "src/modules/flight_mode_manager/tasks/FlightTask/CMakeLists.txt",
+      "language": "txt",
+      "sizeLines": 38,
+      "fileCategory": "docs"
+    },
+    {
+      "path": "src/modules/flight_mode_manager/tasks/FlightTask/FlightTask.cpp",
+      "language": "cpp",
+      "sizeLines": 253,
+      "fileCategory": "code"
+    },
+    {
+      "path": "src/modules/flight_mode_manager/tasks/FlightTask/FlightTask.hpp",
+      "language": "cpp",
+      "sizeLines": 252,
+      "fileCategory": "code"
+    },
+    {
+      "path": "src/modules/flight_mode_manager/tasks/ManualAcceleration/CMakeLists.txt",
+      "language": "txt",
+      "sizeLines": 39,
+      "fileCategory": "docs"
+    },
+    {
+      "path": "src/modules/flight_mode_manager/tasks/ManualAcceleration/FlightTaskManualAcceleration.cpp",
+      "language": "cpp",
+      "sizeLines": 114,
+      "fileCategory": "code"
+    },
+    {
+      "path": "src/modules/flight_mode_manager/tasks/ManualAcceleration/FlightTaskManualAcceleration.hpp",
+      "language": "cpp",
+      "sizeLines": 59,
+      "fileCategory": "code"
+    },
+    {
+      "path": "src/modules/flight_mode_manager/tasks/ManualAccelerationSlow/CMakeLists.txt",
+      "language": "txt",
+      "sizeLines": 40,
+      "fileCategory": "docs"
+    },
+    {
+      "path": "src/modules/flight_mode_manager/tasks/ManualAccelerationSlow/FlightTaskManualAccelerationSlow.cpp",
+      "language": "cpp",
+      "sizeLines": 169,
+      "fileCategory": "code"
+    },
+    {
+      "path": "src/modules/flight_mode_manager/tasks/ManualAccelerationSlow/FlightTaskManualAccelerationSlow.hpp",
+      "language": "cpp",
+      "sizeLines": 96,
+      "fileCategory": "code"
+    },
+    {
+      "path": "src/modules/flight_mode_manager/tasks/ManualAccelerationSlow/flight_task_acceleration_slow_params.yaml",
+      "language": "yaml",
+      "sizeLines": 127,
+      "fileCategory": "config"
+    },
+    {
+      "path": "src/modules/flight_mode_manager/tasks/ManualAltitude/CMakeLists.txt",
+      "language": "txt",
+      "sizeLines": 39,
+      "fileCategory": "docs"
+    },
+    {
+      "path": "src/modules/flight_mode_manager/tasks/ManualAltitude/FlightTaskManualAltitude.cpp",
+      "language": "cpp",
+      "sizeLines": 317,
+      "fileCategory": "code"
+    },
+    {
+      "path": "src/modules/flight_mode_manager/tasks/ManualAltitude/FlightTaskManualAltitude.hpp",
+      "language": "cpp",
+      "sizeLines": 141,
+      "fileCategory": "code"
+    },
+    {
+      "path": "src/modules/flight_mode_manager/tasks/ManualAltitudeSmoothVel/CMakeLists.txt",
+      "language": "txt",
+      "sizeLines": 39,
+      "fileCategory": "docs"
+    },
+    {
+      "path": "src/modules/flight_mode_manager/tasks/ManualAltitudeSmoothVel/FlightTaskManualAltitudeSmoothVel.cpp",
+      "language": "cpp",
+      "sizeLines": 125,
+      "fileCategory": "code"
+    },
+    {
+      "path": "src/modules/flight_mode_manager/tasks/ManualAltitudeSmoothVel/FlightTaskManualAltitudeSmoothVel.hpp",
+      "language": "cpp",
+      "sizeLines": 73,
+      "fileCategory": "code"
+    },
+    {
+      "path": "src/modules/flight_mode_manager/tasks/ManualPosition/CMakeLists.txt",
+      "language": "txt",
+      "sizeLines": 47,
+      "fileCategory": "docs"
+    },
+    {
+      "path": "src/modules/flight_mode_manager/tasks/ManualPosition/FlightTaskManualPosition.cpp",
+      "language": "cpp",
+      "sizeLines": 143,
+      "fileCategory": "code"
+    },
+    {
+      "path": "src/modules/flight_mode_manager/tasks/ManualPosition/FlightTaskManualPosition.hpp",
+      "language": "cpp",
+      "sizeLines": 72,
+      "fileCategory": "code"
+    },
+    {
+      "path": "src/modules/flight_mode_manager/tasks/Orbit/CMakeLists.txt",
+      "language": "txt",
+      "sizeLines": 40,
+      "fileCategory": "docs"
+    },
+    {
+      "path": "src/modules/flight_mode_manager/tasks/Orbit/FlightTaskOrbit.cpp",
+      "language": "cpp",
+      "sizeLines": 392,
+      "fileCategory": "code"
+    },
+    {
+      "path": "src/modules/flight_mode_manager/tasks/Orbit/FlightTaskOrbit.hpp",
+      "language": "cpp",
+      "sizeLines": 154,
+      "fileCategory": "code"
+    },
+    {
+      "path": "src/modules/flight_mode_manager/tasks/Orbit/flight_task_orbit_params.yaml",
+      "language": "yaml",
+      "sizeLines": 25,
+      "fileCategory": "config"
+    },
+    {
+      "path": "src/modules/flight_mode_manager/tasks/Transition/CMakeLists.txt",
+      "language": "txt",
+      "sizeLines": 39,
+      "fileCategory": "docs"
+    },
+    {
+      "path": "src/modules/flight_mode_manager/tasks/Transition/FlightTaskTransition.cpp",
+      "language": "cpp",
+      "sizeLines": 153,
+      "fileCategory": "code"
+    },
+    {
+      "path": "src/modules/flight_mode_manager/tasks/Transition/FlightTaskTransition.hpp",
+      "language": "cpp",
+      "sizeLines": 80,
+      "fileCategory": "code"
+    },
+    {
+      "path": "src/modules/flight_mode_manager/tasks/Utility/CMakeLists.txt",
+      "language": "txt",
+      "sizeLines": 43,
+      "fileCategory": "docs"
+    },
+    {
+      "path": "src/modules/flight_mode_manager/tasks/Utility/Gimbal.cpp",
+      "language": "cpp",
+      "sizeLines": 132,
+      "fileCategory": "code"
+    },
+    {
+      "path": "src/modules/flight_mode_manager/tasks/Utility/Gimbal.hpp",
+      "language": "cpp",
+      "sizeLines": 92,
+      "fileCategory": "code"
+    },
+    {
+      "path": "src/modules/flight_mode_manager/tasks/Utility/StickAccelerationXY.cpp",
+      "language": "cpp",
+      "sizeLines": 227,
+      "fileCategory": "code"
+    },
+    {
+      "path": "src/modules/flight_mode_manager/tasks/Utility/StickAccelerationXY.hpp",
+      "language": "cpp",
+      "sizeLines": 102,
+      "fileCategory": "code"
+    },
+    {
+      "path": "src/modules/flight_mode_manager/tasks/Utility/StickTiltXY.cpp",
+      "language": "cpp",
+      "sizeLines": 87,
+      "fileCategory": "code"
+    },
+    {
+      "path": "src/modules/flight_mode_manager/tasks/Utility/StickTiltXY.hpp",
+      "language": "cpp",
+      "sizeLines": 81,
+      "fileCategory": "code"
+    },
+    {
+      "path": "src/modules/flight_mode_manager/tasks/Utility/StickTiltXYTest.cpp",
+      "language": "cpp",
+      "sizeLines": 102,
+      "fileCategory": "code"
+    },
+    {
+      "path": "src/modules/land_detector/AirshipLandDetector.cpp",
+      "language": "cpp",
+      "sizeLines": 62,
+      "fileCategory": "code"
+    },
+    {
+      "path": "src/modules/land_detector/AirshipLandDetector.h",
+      "language": "c",
+      "sizeLines": 59,
+      "fileCategory": "code"
+    },
+    {
+      "path": "src/modules/land_detector/CMakeLists.txt",
+      "language": "txt",
+      "sizeLines": 51,
+      "fileCategory": "docs"
+    },
+    {
+      "path": "src/modules/land_detector/FixedwingLandDetector.cpp",
+      "language": "cpp",
+      "sizeLines": 160,
+      "fileCategory": "code"
+    },
+    {
+      "path": "src/modules/land_detector/FixedwingLandDetector.h",
+      "language": "c",
+      "sizeLines": 89,
+      "fileCategory": "code"
+    },
+    {
+      "path": "src/modules/land_detector/Kconfig",
+      "language": "unknown",
+      "sizeLines": 12,
+      "fileCategory": "code"
+    },
+    {
+      "path": "src/modules/land_detector/LandDetector.cpp",
+      "language": "cpp",
+      "sizeLines": 247,
+      "fileCategory": "code"
+    },
+    {
+      "path": "src/modules/land_detector/LandDetector.h",
+      "language": "c",
+      "sizeLines": 198,
+      "fileCategory": "code"
+    },
+    {
+      "path": "src/modules/land_detector/MulticopterLandDetector.cpp",
+      "language": "cpp",
+      "sizeLines": 333,
+      "fileCategory": "code"
+    },
+    {
+      "path": "src/modules/land_detector/MulticopterLandDetector.h",
+      "language": "c",
+      "sizeLines": 139,
+      "fileCategory": "code"
+    },
+    {
+      "path": "src/modules/land_detector/RoverLandDetector.cpp",
+      "language": "cpp",
+      "sizeLines": 83,
+      "fileCategory": "code"
+    },
+    {
+      "path": "src/modules/land_detector/RoverLandDetector.h",
+      "language": "c",
+      "sizeLines": 72,
+      "fileCategory": "code"
+    },
+    {
+      "path": "src/modules/land_detector/VtolLandDetector.cpp",
+      "language": "cpp",
+      "sizeLines": 84,
+      "fileCategory": "code"
+    },
+    {
+      "path": "src/modules/land_detector/VtolLandDetector.h",
+      "language": "c",
+      "sizeLines": 64,
+      "fileCategory": "code"
+    },
+    {
+      "path": "src/modules/land_detector/land_detector_main.cpp",
+      "language": "cpp",
+      "sizeLines": 155,
+      "fileCategory": "code"
+    },
+    {
+      "path": "src/modules/land_detector/land_detector_params.yaml",
+      "language": "yaml",
+      "sizeLines": 26,
+      "fileCategory": "config"
+    },
+    {
+      "path": "src/modules/land_detector/land_detector_params_fw.yaml",
+      "language": "yaml",
+      "sizeLines": 69,
+      "fileCategory": "config"
+    },
+    {
+      "path": "src/modules/land_detector/land_detector_params_mc.yaml",
+      "language": "yaml",
+      "sizeLines": 45,
+      "fileCategory": "config"
+    },
+    {
+      "path": "src/modules/mc_pos_control/CMakeLists.txt",
+      "language": "txt",
+      "sizeLines": 63,
+      "fileCategory": "docs"
+    },
+    {
+      "path": "src/modules/mc_pos_control/GotoControl/CMakeLists.txt",
+      "language": "txt",
+      "sizeLines": 38,
+      "fileCategory": "docs"
+    },
+    {
+      "path": "src/modules/mc_pos_control/GotoControl/GotoControl.cpp",
+      "language": "cpp",
+      "sizeLines": 235,
+      "fileCategory": "code"
+    },
+    {
+      "path": "src/modules/mc_pos_control/GotoControl/GotoControl.hpp",
+      "language": "cpp",
+      "sizeLines": 147,
+      "fileCategory": "code"
+    },
+    {
+      "path": "src/modules/mc_pos_control/Kconfig",
+      "language": "unknown",
+      "sizeLines": 12,
+      "fileCategory": "code"
+    },
+    {
+      "path": "src/modules/mc_pos_control/MulticopterPositionControl.cpp",
+      "language": "cpp",
+      "sizeLines": 799,
+      "fileCategory": "code"
+    },
+    {
+      "path": "src/modules/mc_pos_control/MulticopterPositionControl.hpp",
+      "language": "cpp",
+      "sizeLines": 259,
+      "fileCategory": "code"
+    },
+    {
+      "path": "src/modules/mc_pos_control/PositionControl/CMakeLists.txt",
+      "language": "txt",
+      "sizeLines": 43,
+      "fileCategory": "docs"
+    },
+    {
+      "path": "src/modules/mc_pos_control/PositionControl/ControlMath.cpp",
+      "language": "cpp",
+      "sizeLines": 255,
+      "fileCategory": "code"
+    },
+    {
+      "path": "src/modules/mc_pos_control/PositionControl/ControlMath.hpp",
+      "language": "cpp",
+      "sizeLines": 118,
+      "fileCategory": "code"
+    },
+    {
+      "path": "src/modules/mc_pos_control/PositionControl/ControlMathTest.cpp",
+      "language": "cpp",
+      "sizeLines": 261,
+      "fileCategory": "code"
+    },
+    {
+      "path": "src/modules/mc_pos_control/PositionControl/PositionControl.cpp",
+      "language": "cpp",
+      "sizeLines": 273,
+      "fileCategory": "code"
+    },
+    {
+      "path": "src/modules/mc_pos_control/PositionControl/PositionControl.hpp",
+      "language": "cpp",
+      "sizeLines": 236,
+      "fileCategory": "code"
+    },
+    {
+      "path": "src/modules/mc_pos_control/PositionControl/PositionControlTest.cpp",
+      "language": "cpp",
+      "sizeLines": 423,
+      "fileCategory": "code"
+    },
+    {
+      "path": "src/modules/mc_pos_control/Takeoff/CMakeLists.txt",
+      "language": "txt",
+      "sizeLines": 41,
+      "fileCategory": "docs"
+    },
+    {
+      "path": "src/modules/mc_pos_control/Takeoff/Takeoff.cpp",
+      "language": "cpp",
+      "sizeLines": 134,
+      "fileCategory": "code"
+    },
+    {
+      "path": "src/modules/mc_pos_control/Takeoff/Takeoff.hpp",
+      "language": "cpp",
+      "sizeLines": 101,
+      "fileCategory": "code"
+    },
+    {
+      "path": "src/modules/mc_pos_control/Takeoff/TakeoffTest.cpp",
+      "language": "cpp",
+      "sizeLines": 79,
+      "fileCategory": "code"
+    },
+    {
+      "path": "src/modules/mc_pos_control/multicopter_altitude_mode_params.yaml",
+      "language": "yaml",
+      "sizeLines": 82,
+      "fileCategory": "config"
+    },
+    {
+      "path": "src/modules/mc_pos_control/multicopter_autonomous_params.yaml",
+      "language": "yaml",
+      "sizeLines": 132,
+      "fileCategory": "config"
+    },
+    {
+      "path": "src/modules/mc_pos_control/multicopter_nudging_params.yaml",
+      "language": "yaml",
+      "sizeLines": 38,
+      "fileCategory": "config"
+    },
+    {
+      "path": "src/modules/mc_pos_control/multicopter_position_control_gain_params.yaml",
+      "language": "yaml",
+      "sizeLines": 86,
+      "fileCategory": "config"
+    },
+    {
+      "path": "src/modules/mc_pos_control/multicopter_position_control_limits_params.yaml",
+      "language": "yaml",
+      "sizeLines": 105,
+      "fileCategory": "config"
+    },
+    {
+      "path": "src/modules/mc_pos_control/multicopter_position_control_params.yaml",
+      "language": "yaml",
+      "sizeLines": 78,
+      "fileCategory": "config"
+    },
+    {
+      "path": "src/modules/mc_pos_control/multicopter_position_mode_params.yaml",
+      "language": "yaml",
+      "sizeLines": 92,
+      "fileCategory": "config"
+    },
+    {
+      "path": "src/modules/mc_pos_control/multicopter_responsiveness_params.yaml",
+      "language": "yaml",
+      "sizeLines": 46,
+      "fileCategory": "config"
+    },
+    {
+      "path": "src/modules/mc_pos_control/multicopter_stabilized_mode_params.yaml",
+      "language": "yaml",
+      "sizeLines": 61,
+      "fileCategory": "config"
+    },
+    {
+      "path": "src/modules/mc_pos_control/multicopter_takeoff_land_params.yaml",
+      "language": "yaml",
+      "sizeLines": 80,
+      "fileCategory": "config"
+    },
+    {
+      "path": "src/modules/navigator/CMakeLists.txt",
+      "language": "txt",
+      "sizeLines": 84,
+      "fileCategory": "docs"
+    },
+    {
+      "path": "src/modules/navigator/GeofenceBreachAvoidance/CMakeLists.txt",
+      "language": "txt",
+      "sizeLines": 39,
+      "fileCategory": "docs"
+    },
+    {
+      "path": "src/modules/navigator/GeofenceBreachAvoidance/GeofenceBreachAvoidanceTest.cpp",
+      "language": "cpp",
+      "sizeLines": 297,
+      "fileCategory": "code"
+    },
+    {
+      "path": "src/modules/navigator/GeofenceBreachAvoidance/fake_geofence.hpp",
+      "language": "cpp",
+      "sizeLines": 136,
+      "fileCategory": "code"
+    },
+    {
+      "path": "src/modules/navigator/GeofenceBreachAvoidance/geofence_breach_avoidance.cpp",
+      "language": "cpp",
+      "sizeLines": 293,
+      "fileCategory": "code"
+    },
+    {
+      "path": "src/modules/navigator/GeofenceBreachAvoidance/geofence_breach_avoidance.h",
+      "language": "c",
+      "sizeLines": 144,
+      "fileCategory": "code"
+    },
+    {
+      "path": "src/modules/navigator/Kconfig",
+      "language": "unknown",
+      "sizeLines": 29,
+      "fileCategory": "code"
+    },
+    {
+      "path": "src/modules/navigator/MissionFeasibility/CMakeLists.txt",
+      "language": "txt",
+      "sizeLines": 7,
+      "fileCategory": "docs"
+    },
+    {
+      "path": "src/modules/navigator/MissionFeasibility/FeasibilityChecker.cpp",
+      "language": "cpp",
+      "sizeLines": 714,
+      "fileCategory": "code"
+    },
+    {
+      "path": "src/modules/navigator/MissionFeasibility/FeasibilityChecker.hpp",
+      "language": "cpp",
+      "sizeLines": 252,
+      "fileCategory": "code"
+    },
+    {
+      "path": "src/modules/navigator/MissionFeasibility/FeasibilityCheckerTest.cpp",
+      "language": "cpp",
+      "sizeLines": 486,
+      "fileCategory": "code"
+    },
+    {
+      "path": "src/modules/navigator/geofence.cpp",
+      "language": "cpp",
+      "sizeLines": 736,
+      "fileCategory": "code"
+    },
+    {
+      "path": "src/modules/navigator/geofence.h",
+      "language": "c",
+      "sizeLines": 236,
+      "fileCategory": "code"
+    },
+    {
+      "path": "src/modules/navigator/geofence_params.yaml",
+      "language": "yaml",
+      "sizeLines": 70,
+      "fileCategory": "config"
+    },
+    {
+      "path": "src/modules/navigator/land.cpp",
+      "language": "cpp",
+      "sizeLines": 120,
+      "fileCategory": "code"
+    },
+    {
+      "path": "src/modules/navigator/land.h",
+      "language": "c",
+      "sizeLines": 54,
+      "fileCategory": "code"
+    },
+    {
+      "path": "src/modules/navigator/loiter.cpp",
+      "language": "cpp",
+      "sizeLines": 174,
+      "fileCategory": "code"
+    },
+    {
+      "path": "src/modules/navigator/loiter.h",
+      "language": "c",
+      "sizeLines": 75,
+      "fileCategory": "code"
+    },
+    {
+      "path": "src/modules/navigator/mission.cpp",
+      "language": "cpp",
+      "sizeLines": 497,
+      "fileCategory": "code"
+    },
+    {
+      "path": "src/modules/navigator/mission.h",
+      "language": "c",
+      "sizeLines": 98,
+      "fileCategory": "code"
+    },
+    {
+      "path": "src/modules/navigator/mission_base.cpp",
+      "language": "cpp",
+      "sizeLines": 1554,
+      "fileCategory": "code"
+    },
+    {
+      "path": "src/modules/navigator/mission_base.h",
+      "language": "c",
+      "sizeLines": 606,
+      "fileCategory": "code"
+    },
+    {
+      "path": "src/modules/navigator/mission_block.cpp",
+      "language": "cpp",
+      "sizeLines": 1069,
+      "fileCategory": "code"
+    },
+    {
+      "path": "src/modules/navigator/mission_block.h",
+      "language": "c",
+      "sizeLines": 238,
+      "fileCategory": "code"
+    },
+    {
+      "path": "src/modules/navigator/mission_feasibility_checker.cpp",
+      "language": "cpp",
+      "sizeLines": 165,
+      "fileCategory": "code"
+    },
+    {
+      "path": "src/modules/navigator/mission_feasibility_checker.h",
+      "language": "c",
+      "sizeLines": 80,
+      "fileCategory": "code"
+    },
+    {
+      "path": "src/modules/navigator/mission_params.yaml",
+      "language": "yaml",
+      "sizeLines": 115,
+      "fileCategory": "config"
+    },
+    {
+      "path": "src/modules/navigator/navigation.h",
+      "language": "c",
+      "sizeLines": 255,
+      "fileCategory": "code"
+    },
+    {
+      "path": "src/modules/navigator/navigator.h",
+      "language": "c",
+      "sizeLines": 461,
+      "fileCategory": "code"
+    },
+    {
+      "path": "src/modules/navigator/navigator_main.cpp",
+      "language": "cpp",
+      "sizeLines": 1735,
+      "fileCategory": "code"
+    },
+    {
+      "path": "src/modules/navigator/navigator_mode.cpp",
+      "language": "cpp",
+      "sizeLines": 100,
+      "fileCategory": "code"
+    },
+    {
+      "path": "src/modules/navigator/navigator_mode.h",
+      "language": "c",
+      "sizeLines": 91,
+      "fileCategory": "code"
+    },
+    {
+      "path": "src/modules/navigator/navigator_params.yaml",
+      "language": "yaml",
+      "sizeLines": 152,
+      "fileCategory": "config"
+    },
+    {
+      "path": "src/modules/navigator/precland.cpp",
+      "language": "cpp",
+      "sizeLines": 577,
+      "fileCategory": "code"
+    },
+    {
+      "path": "src/modules/navigator/precland.h",
+      "language": "c",
+      "sizeLines": 150,
+      "fileCategory": "code"
+    },
+    {
+      "path": "src/modules/navigator/precland_params.yaml",
+      "language": "yaml",
+      "sizeLines": 72,
+      "fileCategory": "config"
+    },
+    {
+      "path": "src/modules/navigator/rtl.cpp",
+      "language": "cpp",
+      "sizeLines": 786,
+      "fileCategory": "code"
+    },
+    {
+      "path": "src/modules/navigator/rtl.h",
+      "language": "c",
+      "sizeLines": 254,
+      "fileCategory": "code"
+    },
+    {
+      "path": "src/modules/navigator/rtl_base.h",
+      "language": "c",
+      "sizeLines": 57,
+      "fileCategory": "code"
+    },
+    {
+      "path": "src/modules/navigator/rtl_direct.cpp",
+      "language": "cpp",
+      "sizeLines": 606,
+      "fileCategory": "code"
+    },
+    {
+      "path": "src/modules/navigator/rtl_direct.h",
+      "language": "c",
+      "sizeLines": 191,
+      "fileCategory": "code"
+    },
+    {
+      "path": "src/modules/navigator/rtl_direct_mission_land.cpp",
+      "language": "cpp",
+      "sizeLines": 433,
+      "fileCategory": "code"
+    },
+    {
+      "path": "src/modules/navigator/rtl_direct_mission_land.h",
+      "language": "c",
+      "sizeLines": 79,
+      "fileCategory": "code"
+    },
+    {
+      "path": "src/modules/navigator/rtl_mission_fast.cpp",
+      "language": "cpp",
+      "sizeLines": 227,
+      "fileCategory": "code"
+    },
+    {
+      "path": "src/modules/navigator/rtl_mission_fast.h",
+      "language": "c",
+      "sizeLines": 71,
+      "fileCategory": "code"
+    },
+    {
+      "path": "src/modules/navigator/rtl_mission_fast_reverse.cpp",
+      "language": "cpp",
+      "sizeLines": 307,
+      "fileCategory": "code"
+    },
+    {
+      "path": "src/modules/navigator/rtl_mission_fast_reverse.h",
+      "language": "c",
+      "sizeLines": 84,
+      "fileCategory": "code"
+    },
+    {
+      "path": "src/modules/navigator/rtl_params.yaml",
+      "language": "yaml",
+      "sizeLines": 155,
+      "fileCategory": "config"
+    },
+    {
+      "path": "src/modules/navigator/safe_point_land.hpp",
+      "language": "cpp",
+      "sizeLines": 110,
+      "fileCategory": "code"
+    },
+    {
+      "path": "src/modules/navigator/takeoff.cpp",
+      "language": "cpp",
+      "sizeLines": 244,
+      "fileCategory": "code"
+    },
+    {
+      "path": "src/modules/navigator/takeoff.h",
+      "language": "c",
+      "sizeLines": 69,
+      "fileCategory": "code"
+    },
+    {
+      "path": "src/modules/navigator/test/CMakeLists.txt",
+      "language": "txt",
+      "sizeLines": 36,
+      "fileCategory": "docs"
+    },
+    {
+      "path": "src/modules/navigator/test/test_mission_base.cpp",
+      "language": "cpp",
+      "sizeLines": 770,
+      "fileCategory": "code"
+    },
+    {
+      "path": "src/modules/navigator/vtol_takeoff.cpp",
+      "language": "cpp",
+      "sizeLines": 196,
+      "fileCategory": "code"
+    },
+    {
+      "path": "src/modules/navigator/vtol_takeoff.h",
+      "language": "c",
+      "sizeLines": 84,
+      "fileCategory": "code"
+    },
+    {
+      "path": "src/modules/navigator/vtol_takeoff_params.yaml",
+      "language": "yaml",
+      "sizeLines": 15,
+      "fileCategory": "config"
+    }
+  ],
+  "totalFiles": 203,
+  "filteredByIgnore": 12127,
+  "estimatedComplexity": "large",
+  "importMap": {
+    "src/modules/control_allocator/ActuatorGroupPreflightCheck.cpp": [
+      "src/modules/control_allocator/ActuatorGroupPreflightCheck.hpp"
+    ],
+    "src/modules/control_allocator/ActuatorGroupPreflightCheck.hpp": [],
+    "src/modules/control_allocator/CMakeLists.txt": [],
+    "src/modules/control_allocator/ControlAllocator.cpp": [
+      "src/modules/control_allocator/ControlAllocator.hpp"
+    ],
+    "src/modules/control_allocator/ControlAllocator.hpp": [
+      "src/modules/control_allocator/ActuatorGroupPreflightCheck.hpp"
+    ],
+    "src/modules/control_allocator/Kconfig": [],
+    "src/modules/control_allocator/VehicleActuatorEffectiveness/ActuatorEffectivenessControlSurfaces.cpp": [
+      "src/modules/control_allocator/VehicleActuatorEffectiveness/ActuatorEffectivenessControlSurfaces.hpp"
+    ],
+    "src/modules/control_allocator/VehicleActuatorEffectiveness/ActuatorEffectivenessControlSurfaces.hpp": [],
+    "src/modules/control_allocator/VehicleActuatorEffectiveness/ActuatorEffectivenessCustom.cpp": [
+      "src/modules/control_allocator/VehicleActuatorEffectiveness/ActuatorEffectivenessCustom.hpp"
+    ],
+    "src/modules/control_allocator/VehicleActuatorEffectiveness/ActuatorEffectivenessCustom.hpp": [
+      "src/modules/control_allocator/VehicleActuatorEffectiveness/ActuatorEffectivenessControlSurfaces.hpp",
+      "src/modules/control_allocator/VehicleActuatorEffectiveness/ActuatorEffectivenessRotors.hpp"
+    ],
+    "src/modules/control_allocator/VehicleActuatorEffectiveness/ActuatorEffectivenessFixedWing.cpp": [
+      "src/modules/control_allocator/VehicleActuatorEffectiveness/ActuatorEffectivenessFixedWing.hpp"
+    ],
+    "src/modules/control_allocator/VehicleActuatorEffectiveness/ActuatorEffectivenessFixedWing.hpp": [
+      "src/modules/control_allocator/VehicleActuatorEffectiveness/ActuatorEffectivenessControlSurfaces.hpp",
+      "src/modules/control_allocator/VehicleActuatorEffectiveness/ActuatorEffectivenessRotors.hpp"
+    ],
+    "src/modules/control_allocator/VehicleActuatorEffectiveness/ActuatorEffectivenessHelicopter.cpp": [
+      "src/modules/control_allocator/VehicleActuatorEffectiveness/ActuatorEffectivenessHelicopter.hpp"
+    ],
+    "src/modules/control_allocator/VehicleActuatorEffectiveness/ActuatorEffectivenessHelicopter.hpp": [
+      "src/modules/control_allocator/VehicleActuatorEffectiveness/RpmControl.hpp"
+    ],
+    "src/modules/control_allocator/VehicleActuatorEffectiveness/ActuatorEffectivenessHelicopterCoaxial.cpp": [
+      "src/modules/control_allocator/VehicleActuatorEffectiveness/ActuatorEffectivenessHelicopterCoaxial.hpp"
+    ],
+    "src/modules/control_allocator/VehicleActuatorEffectiveness/ActuatorEffectivenessHelicopterCoaxial.hpp": [],
+    "src/modules/control_allocator/VehicleActuatorEffectiveness/ActuatorEffectivenessHelicopterTest.cpp": [
+      "src/modules/control_allocator/VehicleActuatorEffectiveness/ActuatorEffectivenessHelicopter.hpp"
+    ],
+    "src/modules/control_allocator/VehicleActuatorEffectiveness/ActuatorEffectivenessMCTilt.cpp": [
+      "src/modules/control_allocator/VehicleActuatorEffectiveness/ActuatorEffectivenessMCTilt.hpp"
+    ],
+    "src/modules/control_allocator/VehicleActuatorEffectiveness/ActuatorEffectivenessMCTilt.hpp": [
+      "src/modules/control_allocator/VehicleActuatorEffectiveness/ActuatorEffectivenessRotors.hpp",
+      "src/modules/control_allocator/VehicleActuatorEffectiveness/ActuatorEffectivenessTilts.hpp"
+    ],
+    "src/modules/control_allocator/VehicleActuatorEffectiveness/ActuatorEffectivenessMultirotor.cpp": [
+      "src/modules/control_allocator/VehicleActuatorEffectiveness/ActuatorEffectivenessMultirotor.hpp"
+    ],
+    "src/modules/control_allocator/VehicleActuatorEffectiveness/ActuatorEffectivenessMultirotor.hpp": [
+      "src/modules/control_allocator/VehicleActuatorEffectiveness/ActuatorEffectivenessRotors.hpp"
+    ],
+    "src/modules/control_allocator/VehicleActuatorEffectiveness/ActuatorEffectivenessRotors.cpp": [
+      "src/modules/control_allocator/VehicleActuatorEffectiveness/ActuatorEffectivenessRotors.hpp",
+      "src/modules/control_allocator/VehicleActuatorEffectiveness/ActuatorEffectivenessTilts.hpp"
+    ],
+    "src/modules/control_allocator/VehicleActuatorEffectiveness/ActuatorEffectivenessRotors.hpp": [],
+    "src/modules/control_allocator/VehicleActuatorEffectiveness/ActuatorEffectivenessRotorsTest.cpp": [
+      "src/modules/control_allocator/VehicleActuatorEffectiveness/ActuatorEffectivenessRotors.hpp"
+    ],
+    "src/modules/control_allocator/VehicleActuatorEffectiveness/ActuatorEffectivenessSpacecraft.cpp": [
+      "src/modules/control_allocator/VehicleActuatorEffectiveness/ActuatorEffectivenessSpacecraft.hpp"
+    ],
+    "src/modules/control_allocator/VehicleActuatorEffectiveness/ActuatorEffectivenessSpacecraft.hpp": [
+      "src/modules/control_allocator/VehicleActuatorEffectiveness/ActuatorEffectivenessRotors.hpp"
+    ],
+    "src/modules/control_allocator/VehicleActuatorEffectiveness/ActuatorEffectivenessStandardVTOL.cpp": [
+      "src/modules/control_allocator/VehicleActuatorEffectiveness/ActuatorEffectivenessStandardVTOL.hpp"
+    ],
+    "src/modules/control_allocator/VehicleActuatorEffectiveness/ActuatorEffectivenessStandardVTOL.hpp": [
+      "src/modules/control_allocator/VehicleActuatorEffectiveness/ActuatorEffectivenessControlSurfaces.hpp",
+      "src/modules/control_allocator/VehicleActuatorEffectiveness/ActuatorEffectivenessRotors.hpp"
+    ],
+    "src/modules/control_allocator/VehicleActuatorEffectiveness/ActuatorEffectivenessTailsitterVTOL.cpp": [
+      "src/modules/control_allocator/VehicleActuatorEffectiveness/ActuatorEffectivenessTailsitterVTOL.hpp"
+    ],
+    "src/modules/control_allocator/VehicleActuatorEffectiveness/ActuatorEffectivenessTailsitterVTOL.hpp": [
+      "src/modules/control_allocator/VehicleActuatorEffectiveness/ActuatorEffectivenessControlSurfaces.hpp",
+      "src/modules/control_allocator/VehicleActuatorEffectiveness/ActuatorEffectivenessRotors.hpp"
+    ],
+    "src/modules/control_allocator/VehicleActuatorEffectiveness/ActuatorEffectivenessTiltrotorVTOL.cpp": [
+      "src/modules/control_allocator/VehicleActuatorEffectiveness/ActuatorEffectivenessTiltrotorVTOL.hpp"
+    ],
+    "src/modules/control_allocator/VehicleActuatorEffectiveness/ActuatorEffectivenessTiltrotorVTOL.hpp": [
+      "src/modules/control_allocator/VehicleActuatorEffectiveness/ActuatorEffectivenessControlSurfaces.hpp",
+      "src/modules/control_allocator/VehicleActuatorEffectiveness/ActuatorEffectivenessRotors.hpp",
+      "src/modules/control_allocator/VehicleActuatorEffectiveness/ActuatorEffectivenessTilts.hpp"
+    ],
+    "src/modules/control_allocator/VehicleActuatorEffectiveness/ActuatorEffectivenessTilts.cpp": [
+      "src/modules/control_allocator/VehicleActuatorEffectiveness/ActuatorEffectivenessTilts.hpp"
+    ],
+    "src/modules/control_allocator/VehicleActuatorEffectiveness/ActuatorEffectivenessTilts.hpp": [
+      "src/modules/control_allocator/VehicleActuatorEffectiveness/ActuatorEffectivenessRotors.hpp"
+    ],
+    "src/modules/control_allocator/VehicleActuatorEffectiveness/ActuatorEffectivenessUUV.cpp": [
+      "src/modules/control_allocator/VehicleActuatorEffectiveness/ActuatorEffectivenessUUV.hpp"
+    ],
+    "src/modules/control_allocator/VehicleActuatorEffectiveness/ActuatorEffectivenessUUV.hpp": [
+      "src/modules/control_allocator/VehicleActuatorEffectiveness/ActuatorEffectivenessRotors.hpp"
+    ],
+    "src/modules/control_allocator/VehicleActuatorEffectiveness/CMakeLists.txt": [],
+    "src/modules/control_allocator/VehicleActuatorEffectiveness/RpmControl.cpp": [
+      "src/modules/control_allocator/VehicleActuatorEffectiveness/RpmControl.hpp"
+    ],
+    "src/modules/control_allocator/VehicleActuatorEffectiveness/RpmControl.hpp": [],
+    "src/modules/control_allocator/module.yaml": [],
+    "src/modules/flight_mode_manager/CMakeLists.txt": [],
+    "src/modules/flight_mode_manager/FlightModeManager.cpp": [
+      "src/modules/flight_mode_manager/FlightModeManager.hpp"
+    ],
+    "src/modules/flight_mode_manager/FlightModeManager.hpp": [],
+    "src/modules/flight_mode_manager/Kconfig": [],
+    "src/modules/flight_mode_manager/Templates/FlightTasks_generated.cpp.em": [],
+    "src/modules/flight_mode_manager/Templates/FlightTasks_generated.hpp.em": [],
+    "src/modules/flight_mode_manager/generate_flight_tasks.py": [],
+    "src/modules/flight_mode_manager/tasks/AltitudeCruise/CMakeLists.txt": [],
+    "src/modules/flight_mode_manager/tasks/AltitudeCruise/FlightTaskAltitudeCruise.cpp": [
+      "src/modules/flight_mode_manager/tasks/AltitudeCruise/FlightTaskAltitudeCruise.hpp"
+    ],
+    "src/modules/flight_mode_manager/tasks/AltitudeCruise/FlightTaskAltitudeCruise.hpp": [],
+    "src/modules/flight_mode_manager/tasks/Auto/CMakeLists.txt": [],
+    "src/modules/flight_mode_manager/tasks/Auto/FlightTaskAuto.cpp": [
+      "src/modules/flight_mode_manager/tasks/Auto/FlightTaskAuto.hpp"
+    ],
+    "src/modules/flight_mode_manager/tasks/Auto/FlightTaskAuto.hpp": [],
+    "src/modules/flight_mode_manager/tasks/AutoFollowTarget/CMakeLists.txt": [],
+    "src/modules/flight_mode_manager/tasks/AutoFollowTarget/FlightTaskAutoFollowTarget.cpp": [
+      "src/modules/flight_mode_manager/tasks/AutoFollowTarget/FlightTaskAutoFollowTarget.hpp"
+    ],
+    "src/modules/flight_mode_manager/tasks/AutoFollowTarget/FlightTaskAutoFollowTarget.hpp": [
+      "src/modules/flight_mode_manager/tasks/AutoFollowTarget/follow_target_estimator/TargetEstimator.hpp"
+    ],
+    "src/modules/flight_mode_manager/tasks/AutoFollowTarget/follow_target_estimator/CMakeLists.txt": [],
+    "src/modules/flight_mode_manager/tasks/AutoFollowTarget/follow_target_estimator/TargetEstimator.cpp": [
+      "src/modules/flight_mode_manager/tasks/AutoFollowTarget/follow_target_estimator/TargetEstimator.hpp"
+    ],
+    "src/modules/flight_mode_manager/tasks/AutoFollowTarget/follow_target_estimator/TargetEstimator.hpp": [],
+    "src/modules/flight_mode_manager/tasks/AutoFollowTarget/follow_target_params.yaml": [],
+    "src/modules/flight_mode_manager/tasks/CMakeLists.txt": [],
+    "src/modules/flight_mode_manager/tasks/Descend/CMakeLists.txt": [],
+    "src/modules/flight_mode_manager/tasks/Descend/FlightTaskDescend.cpp": [
+      "src/modules/flight_mode_manager/tasks/Descend/FlightTaskDescend.hpp"
+    ],
+    "src/modules/flight_mode_manager/tasks/Descend/FlightTaskDescend.hpp": [],
+    "src/modules/flight_mode_manager/tasks/Failsafe/CMakeLists.txt": [],
+    "src/modules/flight_mode_manager/tasks/Failsafe/FlightTaskFailsafe.cpp": [
+      "src/modules/flight_mode_manager/tasks/Failsafe/FlightTaskFailsafe.hpp"
+    ],
+    "src/modules/flight_mode_manager/tasks/Failsafe/FlightTaskFailsafe.hpp": [],
+    "src/modules/flight_mode_manager/tasks/FlightTask/CMakeLists.txt": [],
+    "src/modules/flight_mode_manager/tasks/FlightTask/FlightTask.cpp": [
+      "src/modules/flight_mode_manager/tasks/FlightTask/FlightTask.hpp"
+    ],
+    "src/modules/flight_mode_manager/tasks/FlightTask/FlightTask.hpp": [],
+    "src/modules/flight_mode_manager/tasks/ManualAcceleration/CMakeLists.txt": [],
+    "src/modules/flight_mode_manager/tasks/ManualAcceleration/FlightTaskManualAcceleration.cpp": [
+      "src/modules/flight_mode_manager/tasks/ManualAcceleration/FlightTaskManualAcceleration.hpp"
+    ],
+    "src/modules/flight_mode_manager/tasks/ManualAcceleration/FlightTaskManualAcceleration.hpp": [],
+    "src/modules/flight_mode_manager/tasks/ManualAccelerationSlow/CMakeLists.txt": [],
+    "src/modules/flight_mode_manager/tasks/ManualAccelerationSlow/FlightTaskManualAccelerationSlow.cpp": [
+      "src/modules/flight_mode_manager/tasks/ManualAccelerationSlow/FlightTaskManualAccelerationSlow.hpp"
+    ],
+    "src/modules/flight_mode_manager/tasks/ManualAccelerationSlow/FlightTaskManualAccelerationSlow.hpp": [],
+    "src/modules/flight_mode_manager/tasks/ManualAccelerationSlow/flight_task_acceleration_slow_params.yaml": [],
+    "src/modules/flight_mode_manager/tasks/ManualAltitude/CMakeLists.txt": [],
+    "src/modules/flight_mode_manager/tasks/ManualAltitude/FlightTaskManualAltitude.cpp": [
+      "src/modules/flight_mode_manager/tasks/ManualAltitude/FlightTaskManualAltitude.hpp"
+    ],
+    "src/modules/flight_mode_manager/tasks/ManualAltitude/FlightTaskManualAltitude.hpp": [],
+    "src/modules/flight_mode_manager/tasks/ManualAltitudeSmoothVel/CMakeLists.txt": [],
+    "src/modules/flight_mode_manager/tasks/ManualAltitudeSmoothVel/FlightTaskManualAltitudeSmoothVel.cpp": [
+      "src/modules/flight_mode_manager/tasks/ManualAltitudeSmoothVel/FlightTaskManualAltitudeSmoothVel.hpp"
+    ],
+    "src/modules/flight_mode_manager/tasks/ManualAltitudeSmoothVel/FlightTaskManualAltitudeSmoothVel.hpp": [],
+    "src/modules/flight_mode_manager/tasks/ManualPosition/CMakeLists.txt": [],
+    "src/modules/flight_mode_manager/tasks/ManualPosition/FlightTaskManualPosition.cpp": [
+      "src/modules/flight_mode_manager/tasks/ManualPosition/FlightTaskManualPosition.hpp"
+    ],
+    "src/modules/flight_mode_manager/tasks/ManualPosition/FlightTaskManualPosition.hpp": [],
+    "src/modules/flight_mode_manager/tasks/Orbit/CMakeLists.txt": [],
+    "src/modules/flight_mode_manager/tasks/Orbit/FlightTaskOrbit.cpp": [
+      "src/modules/flight_mode_manager/tasks/Orbit/FlightTaskOrbit.hpp"
+    ],
+    "src/modules/flight_mode_manager/tasks/Orbit/FlightTaskOrbit.hpp": [],
+    "src/modules/flight_mode_manager/tasks/Orbit/flight_task_orbit_params.yaml": [],
+    "src/modules/flight_mode_manager/tasks/Transition/CMakeLists.txt": [],
+    "src/modules/flight_mode_manager/tasks/Transition/FlightTaskTransition.cpp": [
+      "src/modules/flight_mode_manager/tasks/Transition/FlightTaskTransition.hpp"
+    ],
+    "src/modules/flight_mode_manager/tasks/Transition/FlightTaskTransition.hpp": [],
+    "src/modules/flight_mode_manager/tasks/Utility/CMakeLists.txt": [],
+    "src/modules/flight_mode_manager/tasks/Utility/Gimbal.cpp": [
+      "src/modules/flight_mode_manager/tasks/Utility/Gimbal.hpp"
+    ],
+    "src/modules/flight_mode_manager/tasks/Utility/Gimbal.hpp": [],
+    "src/modules/flight_mode_manager/tasks/Utility/StickAccelerationXY.cpp": [
+      "src/modules/flight_mode_manager/tasks/Utility/StickAccelerationXY.hpp"
+    ],
+    "src/modules/flight_mode_manager/tasks/Utility/StickAccelerationXY.hpp": [],
+    "src/modules/flight_mode_manager/tasks/Utility/StickTiltXY.cpp": [
+      "src/modules/flight_mode_manager/tasks/Utility/StickTiltXY.hpp"
+    ],
+    "src/modules/flight_mode_manager/tasks/Utility/StickTiltXY.hpp": [],
+    "src/modules/flight_mode_manager/tasks/Utility/StickTiltXYTest.cpp": [
+      "src/modules/flight_mode_manager/tasks/Utility/StickTiltXY.hpp"
+    ],
+    "src/modules/land_detector/AirshipLandDetector.cpp": [
+      "src/modules/land_detector/AirshipLandDetector.h"
+    ],
+    "src/modules/land_detector/AirshipLandDetector.h": [
+      "src/modules/land_detector/LandDetector.h"
+    ],
+    "src/modules/land_detector/CMakeLists.txt": [],
+    "src/modules/land_detector/FixedwingLandDetector.cpp": [
+      "src/modules/land_detector/FixedwingLandDetector.h"
+    ],
+    "src/modules/land_detector/FixedwingLandDetector.h": [
+      "src/modules/land_detector/LandDetector.h"
+    ],
+    "src/modules/land_detector/Kconfig": [],
+    "src/modules/land_detector/LandDetector.cpp": [
+      "src/modules/land_detector/LandDetector.h"
+    ],
+    "src/modules/land_detector/LandDetector.h": [],
+    "src/modules/land_detector/MulticopterLandDetector.cpp": [
+      "src/modules/land_detector/MulticopterLandDetector.h"
+    ],
+    "src/modules/land_detector/MulticopterLandDetector.h": [
+      "src/modules/land_detector/LandDetector.h"
+    ],
+    "src/modules/land_detector/RoverLandDetector.cpp": [
+      "src/modules/land_detector/RoverLandDetector.h"
+    ],
+    "src/modules/land_detector/RoverLandDetector.h": [
+      "src/modules/land_detector/LandDetector.h"
+    ],
+    "src/modules/land_detector/VtolLandDetector.cpp": [
+      "src/modules/land_detector/VtolLandDetector.h"
+    ],
+    "src/modules/land_detector/VtolLandDetector.h": [
+      "src/modules/land_detector/MulticopterLandDetector.h"
+    ],
+    "src/modules/land_detector/land_detector_main.cpp": [
+      "src/modules/land_detector/AirshipLandDetector.h",
+      "src/modules/land_detector/FixedwingLandDetector.h",
+      "src/modules/land_detector/MulticopterLandDetector.h",
+      "src/modules/land_detector/RoverLandDetector.h",
+      "src/modules/land_detector/VtolLandDetector.h"
+    ],
+    "src/modules/land_detector/land_detector_params.yaml": [],
+    "src/modules/land_detector/land_detector_params_fw.yaml": [],
+    "src/modules/land_detector/land_detector_params_mc.yaml": [],
+    "src/modules/mc_pos_control/CMakeLists.txt": [],
+    "src/modules/mc_pos_control/GotoControl/CMakeLists.txt": [],
+    "src/modules/mc_pos_control/GotoControl/GotoControl.cpp": [
+      "src/modules/mc_pos_control/GotoControl/GotoControl.hpp"
+    ],
+    "src/modules/mc_pos_control/GotoControl/GotoControl.hpp": [],
+    "src/modules/mc_pos_control/Kconfig": [],
+    "src/modules/mc_pos_control/MulticopterPositionControl.cpp": [
+      "src/modules/mc_pos_control/MulticopterPositionControl.hpp",
+      "src/modules/mc_pos_control/PositionControl/ControlMath.hpp"
+    ],
+    "src/modules/mc_pos_control/MulticopterPositionControl.hpp": [
+      "src/modules/mc_pos_control/GotoControl/GotoControl.hpp",
+      "src/modules/mc_pos_control/PositionControl/PositionControl.hpp",
+      "src/modules/mc_pos_control/Takeoff/Takeoff.hpp"
+    ],
+    "src/modules/mc_pos_control/PositionControl/CMakeLists.txt": [],
+    "src/modules/mc_pos_control/PositionControl/ControlMath.cpp": [
+      "src/modules/mc_pos_control/PositionControl/ControlMath.hpp"
+    ],
+    "src/modules/mc_pos_control/PositionControl/ControlMath.hpp": [],
+    "src/modules/mc_pos_control/PositionControl/ControlMathTest.cpp": [
+      "src/modules/mc_pos_control/PositionControl/ControlMath.hpp"
+    ],
+    "src/modules/mc_pos_control/PositionControl/PositionControl.cpp": [
+      "src/modules/mc_pos_control/PositionControl/ControlMath.hpp",
+      "src/modules/mc_pos_control/PositionControl/PositionControl.hpp"
+    ],
+    "src/modules/mc_pos_control/PositionControl/PositionControl.hpp": [],
+    "src/modules/mc_pos_control/PositionControl/PositionControlTest.cpp": [
+      "src/modules/mc_pos_control/PositionControl/PositionControl.hpp"
+    ],
+    "src/modules/mc_pos_control/Takeoff/CMakeLists.txt": [],
+    "src/modules/mc_pos_control/Takeoff/Takeoff.cpp": [
+      "src/modules/mc_pos_control/Takeoff/Takeoff.hpp"
+    ],
+    "src/modules/mc_pos_control/Takeoff/Takeoff.hpp": [],
+    "src/modules/mc_pos_control/Takeoff/TakeoffTest.cpp": [
+      "src/modules/mc_pos_control/Takeoff/Takeoff.hpp"
+    ],
+    "src/modules/mc_pos_control/multicopter_altitude_mode_params.yaml": [],
+    "src/modules/mc_pos_control/multicopter_autonomous_params.yaml": [],
+    "src/modules/mc_pos_control/multicopter_nudging_params.yaml": [],
+    "src/modules/mc_pos_control/multicopter_position_control_gain_params.yaml": [],
+    "src/modules/mc_pos_control/multicopter_position_control_limits_params.yaml": [],
+    "src/modules/mc_pos_control/multicopter_position_control_params.yaml": [],
+    "src/modules/mc_pos_control/multicopter_position_mode_params.yaml": [],
+    "src/modules/mc_pos_control/multicopter_responsiveness_params.yaml": [],
+    "src/modules/mc_pos_control/multicopter_stabilized_mode_params.yaml": [],
+    "src/modules/mc_pos_control/multicopter_takeoff_land_params.yaml": [],
+    "src/modules/navigator/CMakeLists.txt": [],
+    "src/modules/navigator/GeofenceBreachAvoidance/CMakeLists.txt": [],
+    "src/modules/navigator/GeofenceBreachAvoidance/GeofenceBreachAvoidanceTest.cpp": [
+      "src/modules/navigator/GeofenceBreachAvoidance/fake_geofence.hpp",
+      "src/modules/navigator/GeofenceBreachAvoidance/geofence_breach_avoidance.h"
+    ],
+    "src/modules/navigator/GeofenceBreachAvoidance/fake_geofence.hpp": [
+      "src/modules/navigator/geofence.h"
+    ],
+    "src/modules/navigator/GeofenceBreachAvoidance/geofence_breach_avoidance.cpp": [
+      "src/modules/navigator/GeofenceBreachAvoidance/geofence_breach_avoidance.h"
+    ],
+    "src/modules/navigator/GeofenceBreachAvoidance/geofence_breach_avoidance.h": [
+      "src/modules/navigator/geofence.h"
+    ],
+    "src/modules/navigator/Kconfig": [],
+    "src/modules/navigator/MissionFeasibility/CMakeLists.txt": [],
+    "src/modules/navigator/MissionFeasibility/FeasibilityChecker.cpp": [
+      "src/modules/navigator/MissionFeasibility/FeasibilityChecker.hpp",
+      "src/modules/navigator/mission_block.h"
+    ],
+    "src/modules/navigator/MissionFeasibility/FeasibilityChecker.hpp": [
+      "src/modules/navigator/navigation.h"
+    ],
+    "src/modules/navigator/MissionFeasibility/FeasibilityCheckerTest.cpp": [
+      "src/modules/navigator/MissionFeasibility/FeasibilityChecker.hpp"
+    ],
+    "src/modules/navigator/geofence.cpp": [
+      "src/modules/navigator/geofence.h",
+      "src/modules/navigator/navigation.h",
+      "src/modules/navigator/navigator.h"
+    ],
+    "src/modules/navigator/geofence.h": [],
+    "src/modules/navigator/geofence_params.yaml": [],
+    "src/modules/navigator/land.cpp": [
+      "src/modules/navigator/land.h",
+      "src/modules/navigator/navigator.h"
+    ],
+    "src/modules/navigator/land.h": [
+      "src/modules/navigator/mission_block.h",
+      "src/modules/navigator/navigator_mode.h"
+    ],
+    "src/modules/navigator/loiter.cpp": [
+      "src/modules/navigator/loiter.h",
+      "src/modules/navigator/navigator.h"
+    ],
+    "src/modules/navigator/loiter.h": [
+      "src/modules/navigator/mission_block.h",
+      "src/modules/navigator/navigator_mode.h"
+    ],
+    "src/modules/navigator/mission.cpp": [
+      "src/modules/navigator/mission.h",
+      "src/modules/navigator/navigator.h"
+    ],
+    "src/modules/navigator/mission.h": [
+      "src/modules/navigator/mission_base.h",
+      "src/modules/navigator/navigation.h"
+    ],
+    "src/modules/navigator/mission_base.cpp": [
+      "src/modules/navigator/mission_base.h",
+      "src/modules/navigator/mission_feasibility_checker.h",
+      "src/modules/navigator/navigator.h"
+    ],
+    "src/modules/navigator/mission_base.h": [
+      "src/modules/navigator/mission_block.h",
+      "src/modules/navigator/navigation.h"
+    ],
+    "src/modules/navigator/mission_block.cpp": [
+      "src/modules/navigator/mission_block.h",
+      "src/modules/navigator/navigator.h"
+    ],
+    "src/modules/navigator/mission_block.h": [
+      "src/modules/navigator/navigation.h",
+      "src/modules/navigator/navigator_mode.h"
+    ],
+    "src/modules/navigator/mission_feasibility_checker.cpp": [
+      "src/modules/navigator/mission_block.h",
+      "src/modules/navigator/mission_feasibility_checker.h",
+      "src/modules/navigator/navigator.h"
+    ],
+    "src/modules/navigator/mission_feasibility_checker.h": [
+      "src/modules/navigator/MissionFeasibility/FeasibilityChecker.hpp"
+    ],
+    "src/modules/navigator/mission_params.yaml": [],
+    "src/modules/navigator/navigation.h": [],
+    "src/modules/navigator/navigator.h": [
+      "src/modules/navigator/GeofenceBreachAvoidance/geofence_breach_avoidance.h",
+      "src/modules/navigator/geofence.h",
+      "src/modules/navigator/land.h",
+      "src/modules/navigator/loiter.h",
+      "src/modules/navigator/mission.h",
+      "src/modules/navigator/navigation.h",
+      "src/modules/navigator/navigator_mode.h",
+      "src/modules/navigator/precland.h",
+      "src/modules/navigator/rtl.h",
+      "src/modules/navigator/takeoff.h"
+    ],
+    "src/modules/navigator/navigator_main.cpp": [
+      "src/modules/navigator/navigator.h"
+    ],
+    "src/modules/navigator/navigator_mode.cpp": [
+      "src/modules/navigator/navigator.h",
+      "src/modules/navigator/navigator_mode.h"
+    ],
+    "src/modules/navigator/navigator_mode.h": [],
+    "src/modules/navigator/navigator_params.yaml": [],
+    "src/modules/navigator/precland.cpp": [
+      "src/modules/navigator/navigator.h",
+      "src/modules/navigator/precland.h"
+    ],
+    "src/modules/navigator/precland.h": [
+      "src/modules/navigator/mission_block.h",
+      "src/modules/navigator/navigator_mode.h"
+    ],
+    "src/modules/navigator/precland_params.yaml": [],
+    "src/modules/navigator/rtl.cpp": [
+      "src/modules/navigator/mission_block.h",
+      "src/modules/navigator/navigator.h",
+      "src/modules/navigator/rtl.h"
+    ],
+    "src/modules/navigator/rtl.h": [
+      "src/modules/navigator/navigation.h",
+      "src/modules/navigator/navigator_mode.h",
+      "src/modules/navigator/rtl_base.h",
+      "src/modules/navigator/rtl_direct.h",
+      "src/modules/navigator/rtl_direct_mission_land.h",
+      "src/modules/navigator/rtl_mission_fast.h",
+      "src/modules/navigator/rtl_mission_fast_reverse.h"
+    ],
+    "src/modules/navigator/rtl_base.h": [
+      "src/modules/navigator/mission_base.h"
+    ],
+    "src/modules/navigator/rtl_direct.cpp": [
+      "src/modules/navigator/navigator.h",
+      "src/modules/navigator/rtl_direct.h"
+    ],
+    "src/modules/navigator/rtl_direct.h": [
+      "src/modules/navigator/mission_block.h",
+      "src/modules/navigator/navigation.h",
+      "src/modules/navigator/safe_point_land.hpp"
+    ],
+    "src/modules/navigator/rtl_direct_mission_land.cpp": [
+      "src/modules/navigator/navigator.h",
+      "src/modules/navigator/rtl_direct_mission_land.h"
+    ],
+    "src/modules/navigator/rtl_direct_mission_land.h": [
+      "src/modules/navigator/rtl_base.h"
+    ],
+    "src/modules/navigator/rtl_mission_fast.cpp": [
+      "src/modules/navigator/navigator.h",
+      "src/modules/navigator/rtl_mission_fast.h"
+    ],
+    "src/modules/navigator/rtl_mission_fast.h": [
+      "src/modules/navigator/rtl_base.h"
+    ],
+    "src/modules/navigator/rtl_mission_fast_reverse.cpp": [
+      "src/modules/navigator/navigator.h",
+      "src/modules/navigator/rtl_mission_fast_reverse.h"
+    ],
+    "src/modules/navigator/rtl_mission_fast_reverse.h": [
+      "src/modules/navigator/rtl_base.h"
+    ],
+    "src/modules/navigator/rtl_params.yaml": [],
+    "src/modules/navigator/safe_point_land.hpp": [],
+    "src/modules/navigator/takeoff.cpp": [
+      "src/modules/navigator/navigator.h",
+      "src/modules/navigator/takeoff.h"
+    ],
+    "src/modules/navigator/takeoff.h": [
+      "src/modules/navigator/mission_block.h",
+      "src/modules/navigator/navigator_mode.h"
+    ],
+    "src/modules/navigator/test/CMakeLists.txt": [],
+    "src/modules/navigator/test/test_mission_base.cpp": [],
+    "src/modules/navigator/vtol_takeoff.cpp": [
+      "src/modules/navigator/navigator.h",
+      "src/modules/navigator/vtol_takeoff.h"
+    ],
+    "src/modules/navigator/vtol_takeoff.h": [
+      "src/modules/navigator/mission_block.h",
+      "src/modules/navigator/navigator_mode.h"
+    ],
+    "src/modules/navigator/vtol_takeoff_params.yaml": []
+  }
+}
